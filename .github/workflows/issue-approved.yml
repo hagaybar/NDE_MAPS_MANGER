@@ -1,0 +1,34 @@
+# issue-approved: a PR may merge only if every issue it closes carries a valid WSL stamp.
+# Factory M1 step 3 (agent-sandbox docs/factory/approval-by-policy.md). Copy to .github/workflows/,
+# with .github/scripts/verify_stamp.py and the owner's public key as .github/stamp-key.pub.
+#
+# pull_request_target runs THIS file and the verifier from the base branch, never from the PR, so a PR
+# can't weaken the check or swap the key. It checks out nothing from the PR and runs no PR code: it
+# only reads the PR body and the issue comments through the API.
+name: issue-approved
+
+on:
+  pull_request_target:
+    types: [opened, edited, reopened, synchronize]
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+
+jobs:
+  issue-approved:
+    name: issue-approved
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4          # the base branch (pull_request_target's default)
+        with:
+          sparse-checkout: |
+            .github/scripts/verify_stamp.py
+            .github/stamp-key.pub
+          sparse-checkout-cone-mode: false
+      - name: verify the WSL stamp
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 .github/scripts/verify_stamp.py "${{ github.repository }}" "${{ github.event.pull_request.number }}" .github/stamp-key.pub
