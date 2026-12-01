@@ -449,6 +449,7 @@
     "discard": "Undo my changes",
     "save": "Save",
     "addRange": "+ Add another entry",
+    "incompleteRange": "Fill in both \"From\" and \"To\" for every entry before saving ({n} incomplete).",
     "move": "Move to another shelf",
     "delete": "Remove",
     "removeConfirm": {

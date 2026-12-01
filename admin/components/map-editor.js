@@ -10,6 +10,7 @@ import { installPromoteRefreshListener, getFloorCacheBust } from './map-editor/p
 import { indexShelfLocations } from './map-editor/location-model.js';
 import { attachInteraction, applySelection } from './map-editor/svg-interaction.js?v=1';
 import { createShelfState } from './map-editor/shelf-state.js?v=3';
+import { incompleteTouchedRows } from './map-editor/save-gate.js?v=1';
 import { computeFloorConflicts } from './map-editor/range-validation.js?v=1';
 import { mountSidePanel, renderPanel, hidePanel } from './map-editor/side-panel.js?v=1';
 import { startReassign, cancelReassign, isReassignActive } from './map-editor/reassign-mode.js?v=1';
@@ -540,6 +541,12 @@ function escapeCSVField(value) {
 }
 
 async function saveCsv() {
+  // #84: never save an added/edited entry without a call-number range.
+  const incomplete = incompleteTouchedRows(shelfState.materialize(), shelfState.pendingEdits());
+  if (incomplete.length) {
+    showToast(i18n.t('mapEditor.incompleteRange').replace('{n}', String(incomplete.length)), 'error');
+    return; // pendingEdits kept so the librarian can fill the range in
+  }
   try {
     const merged = shelfState.materialize();
     const csvContent = toCSV(merged);
