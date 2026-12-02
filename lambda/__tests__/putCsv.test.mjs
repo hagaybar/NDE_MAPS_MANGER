@@ -139,6 +139,28 @@ describe('putCsv — no PII in logs (#63)', () => {
   });
 });
 
+describe('putCsv — admins are exempt from range restrictions (#128 regression)', () => {
+  test('an admin with stale stored ranges can save a row outside those ranges', async () => {
+    const auth = await import('../auth-middleware.mjs');
+    auth.validateToken.mockResolvedValueOnce({
+      isValid: true,
+      user: {
+        username: 'test-admin', email: 'admin@example.com', role: 'admin',
+        allowedRanges: { enabled: true, filterGroups: [{ collections: ['ALLOWED-COLL'], floors: [], callNumberRanges: [] }] },
+      },
+    });
+
+    const row = 'Lib,Lib,OTHER-COLL,אוסף,100,200,CB_0,d,d,0,L,L,n,n';
+    const res = await handler(makeEvent(`${HEADER_LINE}\n${row}`));
+
+    expect(res.statusCode).toBe(200);
+    const dataPuts = s3Mock
+      .commandCalls(PutObjectCommand)
+      .filter((c) => c.args[0].input.Key === 'data/mapping.csv');
+    expect(dataPuts.length).toBe(1);
+  });
+});
+
 describe('putCsv — bundle invariant', () => {
   test('with flag ON: rejects 422 when CSV references a missing shelf', async () => {
     process.env.BUNDLE_INVARIANT_ENABLED = 'true';
