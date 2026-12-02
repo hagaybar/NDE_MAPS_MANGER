@@ -48,6 +48,7 @@
     "rowActions": "Actions"
   },
   "svg": {
+    "loadFailed": "Couldn't load the map files. Open the Map Files tab again to retry.",
     "title": "Map Files",
     "description": "Manage SVG map files.",
     "upload": "Upload New Map",

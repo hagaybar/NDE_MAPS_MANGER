@@ -247,9 +247,12 @@ async function loadFiles() {
     }
   } catch (error) {
     console.error('Failed to load SVG files:', error);
+    // Readable, localized message (#43): a 5xx or a browser-blocked request
+    // surfaces as a raw "HTTP error!" / "Failed to fetch" otherwise. Opening
+    // the tab again re-runs loadFiles().
     gridContainer.innerHTML = `
-      <div class="flex items-center justify-center py-12 text-red-500 col-span-full">
-        ${escapeHtml(i18n.t('common.error'))}: ${escapeHtml(error.message)}
+      <div class="flex items-center justify-center py-12 text-red-500 col-span-full" role="alert" data-testid="svg-load-error">
+        ${escapeHtml(i18n.t('svg.loadFailed'))}
       </div>
     `;
   }
