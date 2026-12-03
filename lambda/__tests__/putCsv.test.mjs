@@ -236,3 +236,59 @@ describe('putCsv — bundle invariant', () => {
     );
   });
 });
+
+// #84: fully-blank rows (every column empty — the line is only commas) are
+// dropped before validation and before the write. Partial rows (some content,
+// e.g. a shelf but no call-number range) are NOT silently dropped.
+describe('putCsv — blank-row sanitation (#84)', () => {
+  const storedBody = () => {
+    const puts = s3Mock
+      .commandCalls(PutObjectCommand)
+      .filter((c) => c.args[0].input.Key === 'data/mapping.csv');
+    return puts.length ? puts[puts.length - 1].args[0].input.Body : null;
+  };
+
+  test('with flag ON: a fully-blank row is removed and the save succeeds', async () => {
+    process.env.BUNDLE_INVARIANT_ENABLED = 'true';
+    const valid = 'Lib,LibHe,"Coll, quoted",CollHe,000,999,CB_0,,,0,,,,';
+    const blank = ',,,,,,,,,,,,,';
+    const csv = `${HEADER_LINE}\n${valid}\n${blank}\n${valid.replace('999', '998')}\n ,, ,`;
+
+    const resp = await handler(makeEvent(csv));
+
+    expect(resp.statusCode).toBe(200);
+    expect(JSON.parse(resp.body).removedBlankRows).toBe(2);
+    expect(storedBody()).toBe(`${HEADER_LINE}\n${valid}\n${valid.replace('999', '998')}`);
+  });
+
+  test('a range-restricted editor whose save carries a fully-blank row is not rejected for it', async () => {
+    const auth = await import('../auth-middleware.mjs');
+    auth.validateToken.mockResolvedValueOnce({
+      isValid: true,
+      user: {
+        username: 'ed', email: 'ed@example.com', sub: 'sub-ed', role: 'editor',
+        allowedRanges: { enabled: true, filterGroups: [{ collections: ['ALLOWED-COLL'], floors: [], callNumberRanges: [] }] },
+      },
+    });
+    const current = `${HEADER_LINE}\nLib,LibHe,ALLOWED-COLL,CollHe,000,999,CB_0,,,0,,,,`;
+    s3Mock
+      .on(GetObjectCommand, { Key: 'data/mapping.csv' })
+      .resolves({ Body: transformableStream(current) });
+
+    const resp = await handler(makeEvent(`${current}\n,,,,,,,,,,,,,`, 'editor-token'));
+
+    expect(resp.statusCode).toBe(200);
+    expect(storedBody()).toBe(current);
+  });
+
+  test('with flag OFF: a partial row (shelf but no range) is kept, not silently removed', async () => {
+    process.env.BUNDLE_INVARIANT_ENABLED = 'false';
+    const partial = 'Lib,LibHe,Coll,CollHe,,,CB_0,,,0,,,,';
+    const csv = `${HEADER_LINE}\n${partial}`;
+
+    const resp = await handler(makeEvent(csv));
+
+    expect(resp.statusCode).toBe(200);
+    expect(storedBody()).toBe(csv);
+  });
+});

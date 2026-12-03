@@ -18,6 +18,18 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Headers': 'Content-Type, Authorization'
 };
 
+/**
+ * #84: remove fully-blank data rows — a line made only of commas (and
+ * whitespace), i.e. a row whose every column is empty. Such a row has no data
+ * to lose. The header line, real rows and plain empty lines are kept
+ * byte-for-byte; a partial row (any non-empty column) is never removed.
+ */
+export function removeFullyBlankRows(csvContent) {
+  const lines = csvContent.split('\n');
+  const kept = lines.filter((line, i) => i === 0 || !/^[ \t\r]*,[ \t\r,]*$/.test(line));
+  return { csvContent: kept.join('\n'), removed: lines.length - kept.length };
+}
+
 export const handler = async (event) => {
   // Handle CORS preflight
   if (event.httpMethod === 'OPTIONS' || event.requestContext?.http?.method === 'OPTIONS') {
@@ -43,9 +55,9 @@ export const handler = async (event) => {
   try {
     // Parse request body
     const body = JSON.parse(event.body || '{}');
-    const { csvContent } = body;
+    const { csvContent: rawCsvContent } = body;
 
-    if (!csvContent) {
+    if (!rawCsvContent) {
       return {
         statusCode: 400,
         headers: {
@@ -55,6 +67,10 @@ export const handler = async (event) => {
         body: JSON.stringify({ error: 'csvContent is required' })
       };
     }
+
+    // #84: drop fully-blank rows (every column empty) before any check and
+    // before the write. Partial rows are left for the checks below to judge.
+    const { csvContent, removed: removedBlankRows } = removeFullyBlankRows(rawCsvContent);
 
     // Extract email from authenticated user token (fallback to username if no email)
     const userIdentifier = authResult.user.email || authResult.user.username || 'unknown';
@@ -222,7 +238,8 @@ export const handler = async (event) => {
       body: JSON.stringify({
         success: true,
         message: 'CSV updated successfully',
-        versionSaved: versionKey
+        versionSaved: versionKey,
+        removedBlankRows
       })
     };
   } catch (error) {
