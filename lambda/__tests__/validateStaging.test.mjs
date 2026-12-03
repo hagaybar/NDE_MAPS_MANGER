@@ -55,6 +55,7 @@ Lib,LibHe,Coll,CollHe,000,999,CC_X,,,1,,,,
     s3Mock.on(GetObjectCommand, { Key: 'staging/data/mapping.csv' }).rejects(
       Object.assign(new Error('NoSuchKey'), { name: 'NoSuchKey' })
     );
+    s3Mock.on(GetObjectCommand, { Key: 'maps/floor_1.svg' }).rejects(Object.assign(new Error('NoSuchKey'), { name: 'NoSuchKey' }));
     s3Mock.on(GetObjectCommand, { Key: 'staging/.meta.json' }).resolves(
       streamFromString(JSON.stringify({ locked: true, owner: 'alice', files: ['maps/floor_1.svg'] }))
     );
@@ -89,6 +90,7 @@ Lib,LibHe,Coll,CollHe,000,999,CC_X,,,1,,,,
     s3Mock.on(GetObjectCommand, { Key: 'staging/data/mapping.csv' }).rejects(
       Object.assign(new Error('NoSuchKey'), { name: 'NoSuchKey' })
     );
+    s3Mock.on(GetObjectCommand, { Key: 'maps/floor_1.svg' }).rejects(Object.assign(new Error('NoSuchKey'), { name: 'NoSuchKey' }));
     s3Mock.on(GetObjectCommand, { Key: 'staging/.meta.json' }).resolves(
       streamFromString(JSON.stringify({ locked: true, owner: 'alice', files: ['maps/floor_1.svg'] }))
     );

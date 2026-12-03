@@ -23,19 +23,22 @@ export const handler = async (event) => {
     };
   }
 
-  // Validate token
-  const authResult = await validateToken(event);
-  if (!authResult.isValid) {
-    return createAuthResponse(authResult.statusCode, { error: authResult.error });
-  }
-
-  // Check permission - editor role required
-  const permResult = checkPermission(authResult.user, 'read');
-  if (!permResult.allowed) {
-    return createAuthResponse(403, { error: permResult.reason });
-  }
-
+  // The sign-in check runs inside the try so an unexpected failure there
+  // (e.g. the signing-key lookup throws) still returns a CORS-bearing 500
+  // instead of an uncaught error that API Gateway turns into a bare 502 (#43).
   try {
+    // Validate token
+    const authResult = await validateToken(event);
+    if (!authResult.isValid) {
+      return createAuthResponse(authResult.statusCode, { error: authResult.error });
+    }
+
+    // Check permission - editor role required
+    const permResult = checkPermission(authResult.user, 'read');
+    if (!permResult.allowed) {
+      return createAuthResponse(403, { error: permResult.reason });
+    }
+
     const command = new ListObjectsV2Command({
       Bucket: BUCKET,
       Prefix: PREFIX,

@@ -15,11 +15,18 @@ export const handler = async (event) => {
     return { statusCode: 200, headers: CORS_HEADERS, body: '' };
   }
 
-  const authResult = await validateToken(event);
-  if (!authResult.isValid) return createAuthResponse(401, { error: 'Invalid token' }, CORS_HEADERS);
-  const perm = checkPermission(authResult.user, 'delete');
-  if (!perm.allowed) return createAuthResponse(403, { error: 'Admin role required' }, CORS_HEADERS);
+  // Top-level catch: any unexpected failure returns a CORS-bearing 500 JSON
+  // instead of an uncaught error that API Gateway turns into a bare 502 (#43).
+  try {
+    const authResult = await validateToken(event);
+    if (!authResult.isValid) return createAuthResponse(401, { error: 'Invalid token' }, CORS_HEADERS);
+    const perm = checkPermission(authResult.user, 'delete');
+    if (!perm.allowed) return createAuthResponse(403, { error: 'Admin role required' }, CORS_HEADERS);
 
-  const meta = await readMeta(BUCKET);
-  return createAuthResponse(200, meta, CORS_HEADERS);
+    const meta = await readMeta(BUCKET);
+    return createAuthResponse(200, meta, CORS_HEADERS);
+  } catch (error) {
+    console.error('getStagingStatus failed:', error);
+    return createAuthResponse(500, { error: error?.message || 'Failed to read staging status' });
+  }
 };

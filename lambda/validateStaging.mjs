@@ -20,6 +20,18 @@ export const handler = async (event) => {
     return { statusCode: 200, headers: CORS_HEADERS, body: '' };
   }
 
+  // Top-level catch: any unexpected failure (sign-in check, storage, a staged
+  // SVG that cannot be parsed) returns a CORS-bearing 500 JSON instead of an
+  // uncaught error that API Gateway turns into a bare 502 (#43).
+  try {
+    return await validate(event);
+  } catch (error) {
+    console.error('validateStaging failed:', error);
+    return createAuthResponse(500, { error: error?.message || 'Failed to validate staging' });
+  }
+};
+
+async function validate(event) {
   const authResult = await validateToken(event);
   if (!authResult.isValid) return createAuthResponse(401, { error: 'Invalid token' }, CORS_HEADERS);
   const perm = checkPermission(authResult.user, 'delete');
@@ -72,8 +84,15 @@ export const handler = async (event) => {
   const prodSvgShelfIdsByFloor = {};
   const prodSvgByFloor = {};
   for (const floor of [0, 1, 2]) {
+    // A production floor SVG that does not exist has no shelves; any other
+    // storage failure must surface (500), not pass as "no shelves" (#43).
     let prodSvg = null;
-    try { prodSvg = await fetchObject(`maps/floor_${floor}.svg`); } catch { prodSvg = null; }
+    try {
+      prodSvg = await fetchObject(`maps/floor_${floor}.svg`);
+    } catch (err) {
+      if (!isNoSuchKey(err)) throw err;
+      prodSvg = null;
+    }
     prodSvgByFloor[floor] = prodSvg;
     prodSvgShelfIdsByFloor[floor] = new Set(prodSvg ? parseSvg(prodSvg).shelves : []);
   }
@@ -120,7 +139,11 @@ export const handler = async (event) => {
     errors: result.errors,
     summary,
   }, CORS_HEADERS);
-};
+}
+
+function isNoSuchKey(err) {
+  return err?.name === 'NoSuchKey' || err?.Code === 'NoSuchKey';
+}
 
 /**
  * Detect shelf renames between a production and a staged SVG for one floor.
@@ -221,7 +244,7 @@ async function fetchObjectOrFallback(primaryKey, fallbackKey) {
   try {
     return await fetchObject(primaryKey);
   } catch (err) {
-    if (err.name === 'NoSuchKey' || err.Code === 'NoSuchKey') {
+    if (isNoSuchKey(err)) {
       return await fetchObject(fallbackKey);
     }
     throw err;

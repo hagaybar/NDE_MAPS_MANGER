@@ -204,6 +204,35 @@ Each endpoint has an OPTIONS method configured with MOCK integration returning:
 - `Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS`
 - `Access-Control-Allow-Headers: Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token`
 
+### Gateway Response DEFAULT_5XX carries CORS (#43)
+
+The prod API's **DEFAULT_5XX** Gateway Response adds
+`Access-Control-Allow-Origin: '*'`. DEFAULT_5XX is the fallback for every 5xx that
+API Gateway produces itself, including **INTEGRATION_TIMEOUT** (504) and the 502
+it returns when a Lambda fails to initialise, crashes or times out.
+
+**Why:** in those cases the Lambda never returns, so the CORS headers it adds
+(`createAuthResponse()`) are missing. Without this setting the browser blocks the
+response and reports a CORS error instead of the real 502/504; that is how a
+`listSvg` cold-start timeout looked like a CORS failure (#43, 2026-05-17). The
+Lambdas cover the other half: `listSvg`, `validateStaging` and `getStagingStatus`
+catch any exception while handling a request and answer a 500 JSON `{ error }`
+with CORS.
+
+Owner decision 2026-12-01 (#43): the owner applies this setting and redeploys the
+`prod` stage; agents cannot change API Gateway. Shape of the change (owner only):
+
+```bash
+aws apigateway update-gateway-response --rest-api-id tt3xt4tr09 \
+  --response-type DEFAULT_5XX \
+  --patch-operations op=add,path=/responseParameters/gatewayresponse.header.Access-Control-Allow-Origin,value="'*'"
+aws apigateway create-deployment --rest-api-id tt3xt4tr09 --stage-name prod
+```
+
+Check: `aws apigateway get-gateway-response --rest-api-id tt3xt4tr09 --response-type DEFAULT_5XX`
+lists `gatewayresponse.header.Access-Control-Allow-Origin`. If INTEGRATION_TIMEOUT
+has its own customised response, it needs the same header.
+
 ---
 
 ## Testing CORS
