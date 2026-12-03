@@ -239,6 +239,44 @@ describe('updateUser Lambda', () => {
     });
   });
 
+  // #128: the dialog now sends allowedRanges: null on every admin save; the
+  // Lambda must store that as an empty attribute, and leave it alone when
+  // the field is absent.
+  describe('allowedRanges clearing (#128)', () => {
+    test('allowedRanges: null with role admin stores an empty custom:allowedRanges', async () => {
+      const targetUsername = 'target-user@example.com';
+      cognitoMock.on(AdminGetUserCommand).resolves(
+        createMockCognitoUser(targetUsername, targetUsername, 'editor')
+      );
+      cognitoMock.on(AdminUpdateUserAttributesCommand).resolves({});
+      cognitoMock.on(AdminEnableUserCommand).resolves({});
+
+      const result = await handler(createEvent(targetUsername, { role: 'admin', enabled: true, allowedRanges: null }));
+
+      expect(result.statusCode).toBe(200);
+      const calls = cognitoMock.commandCalls(AdminUpdateUserAttributesCommand);
+      expect(calls).toHaveLength(1);
+      expect(calls[0].args[0].input.UserAttributes).toEqual([
+        { Name: 'custom:role', Value: 'admin' },
+        { Name: 'custom:allowedRanges', Value: '' }
+      ]);
+    });
+
+    test('a request without allowedRanges leaves custom:allowedRanges untouched', async () => {
+      const targetUsername = 'target-user@example.com';
+      cognitoMock.on(AdminGetUserCommand).resolves(
+        createMockCognitoUser(targetUsername, targetUsername, 'editor')
+      );
+      cognitoMock.on(AdminUpdateUserAttributesCommand).resolves({});
+
+      await handler(createEvent(targetUsername, { role: 'admin' }));
+
+      const calls = cognitoMock.commandCalls(AdminUpdateUserAttributesCommand);
+      const names = calls[0].args[0].input.UserAttributes.map(a => a.Name);
+      expect(names).not.toContain('custom:allowedRanges');
+    });
+  });
+
   describe('self-modification prevention', () => {
     test('should return 403 when admin tries to change own role', async () => {
       // Arrange

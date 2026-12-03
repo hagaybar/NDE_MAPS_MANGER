@@ -226,9 +226,11 @@ describe('EditUserDialog Component', () => {
 
       await new Promise(resolve => setTimeout(resolve, 50));
 
+      // Owner decision 2026-12-02 on #128 (HR2, option A): an admin save
+      // sends allowedRanges: null so stale range restrictions are cleared.
       expect(mockUserService.updateUser).toHaveBeenCalledWith(
         'testuser@example.com',
-        { role: 'admin', enabled: true }
+        { role: 'admin', enabled: true, allowedRanges: null }
       );
     });
 
@@ -250,6 +252,166 @@ describe('EditUserDialog Component', () => {
       expect(mockUserService.updateUser).toHaveBeenCalledWith(
         'testuser@example.com',
         expect.objectContaining({ role: 'editor', enabled: false })
+      );
+    });
+  });
+
+  // #128: saving the admin role must clear stored range restrictions, so a
+  // later demotion to editor never brings back ranges nobody can see.
+  // The fake service below stores what the update-user API would store and
+  // hands it back the way the list-users API does (cleared ranges come back
+  // as null), so these tests check the round trip at the API boundary.
+  describe('Admin save clears stored range restrictions (#128)', () => {
+    const restrictedRanges = {
+      enabled: true,
+      filterGroups: [
+        { collections: [], floors: [1], callNumberRanges: [{ start: '100', end: '200' }] }
+      ]
+    };
+
+    const createStoringUserService = (initialUser) => {
+      const stored = JSON.parse(JSON.stringify(initialUser));
+      return {
+        stored,
+        updateUser: jest.fn(async (username, payload) => {
+          if (payload.role !== undefined) stored.role = payload.role;
+          if (payload.enabled !== undefined) stored.enabled = payload.enabled;
+          if (payload.allowedRanges !== undefined) {
+            stored.allowedRanges = payload.allowedRanges === null
+              ? null
+              : JSON.parse(JSON.stringify(payload.allowedRanges));
+          }
+          return { success: true };
+        }),
+        listedUser: () => JSON.parse(JSON.stringify(stored))
+      };
+    };
+
+    const selectRole = (role) => {
+      const roleSelect = document.querySelector('[data-testid="role-select"]');
+      roleSelect.value = role;
+      roleSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+
+    const clickSave = async () => {
+      document.querySelector('[data-testid="save-button"]').click();
+      await new Promise(resolve => setTimeout(resolve, 50));
+    };
+
+    test('promoting a range-restricted editor to admin sends allowedRanges: null', async () => {
+      const service = createStoringUserService({ ...testUser, allowedRanges: restrictedRanges });
+      showEditUserDialog({ user: service.listedUser(), userService: service });
+
+      selectRole('admin');
+      await clickSave();
+
+      expect(service.updateUser).toHaveBeenCalledWith(
+        'testuser@example.com',
+        { role: 'admin', enabled: true, allowedRanges: null }
+      );
+      expect(service.stored.allowedRanges).toBeNull();
+    });
+
+    test('saving an unchanged admin that has stale stored ranges clears only the ranges', async () => {
+      const service = createStoringUserService({
+        username: 'testuser@example.com',
+        role: 'admin',
+        enabled: false,
+        allowedRanges: restrictedRanges
+      });
+      showEditUserDialog({ user: service.listedUser(), userService: service });
+
+      await clickSave();
+
+      expect(service.updateUser).toHaveBeenCalledWith(
+        'testuser@example.com',
+        { role: 'admin', enabled: false, allowedRanges: null }
+      );
+      expect(service.stored).toEqual({
+        username: 'testuser@example.com',
+        role: 'admin',
+        enabled: false,
+        allowedRanges: null
+      });
+    });
+
+    test('after promotion is saved, demoting in a new dialog shows no restrictions and does not restore old ranges', async () => {
+      const service = createStoringUserService({ ...testUser, allowedRanges: restrictedRanges });
+
+      // Session 1: editor -> admin, saved; wait for the dialog to close itself.
+      const firstSession = showEditUserDialog({ user: service.listedUser(), userService: service });
+      selectRole('admin');
+      await clickSave();
+      expect(await firstSession).toEqual(expect.objectContaining({ success: true, role: 'admin' }));
+
+      // Session 2: reopen as listed, switch back to editor.
+      showEditUserDialog({ user: service.listedUser(), userService: service });
+      selectRole('editor');
+
+      // Open the ranges section (if collapsed) to see what would be saved.
+      if (!document.querySelector('[data-testid="ranges-enabled-toggle"]')) {
+        document.querySelector('[data-testid="ranges-section-toggle"]').click();
+      }
+      const rangesToggle = document.querySelector('[data-testid="ranges-enabled-toggle"]');
+      expect(rangesToggle).not.toBeNull();
+      expect(rangesToggle.checked).toBe(false);
+      expect(document.querySelector('[data-testid="filter-group-0"]')).toBeNull();
+
+      await clickSave();
+
+      expect(service.updateUser).toHaveBeenLastCalledWith(
+        'testuser@example.com',
+        { role: 'editor', enabled: true, allowedRanges: { enabled: false, filterGroups: [] } }
+      );
+      expect(service.stored.allowedRanges).toEqual({ enabled: false, filterGroups: [] });
+    });
+
+    test('editor -> admin -> editor in one dialog saves exactly the ranges shown on screen', async () => {
+      const service = createStoringUserService({ ...testUser, allowedRanges: restrictedRanges });
+      showEditUserDialog({ user: service.listedUser(), userService: service });
+
+      selectRole('admin');
+      selectRole('editor');
+
+      // The editor's ranges are on screen at save time.
+      const rangesToggle = document.querySelector('[data-testid="ranges-enabled-toggle"]');
+      expect(rangesToggle).not.toBeNull();
+      expect(rangesToggle.checked).toBe(true);
+      expect(document.querySelector('[data-testid="range-start-0-0"]').value).toBe('100');
+      expect(document.querySelector('[data-testid="range-end-0-0"]').value).toBe('200');
+
+      await clickSave();
+
+      expect(service.updateUser).toHaveBeenCalledWith(
+        'testuser@example.com',
+        { role: 'editor', enabled: true, allowedRanges: restrictedRanges }
+      );
+    });
+
+    test('saving an unchanged editor with ranges enabled saves that configuration as before', async () => {
+      const service = createStoringUserService({ ...testUser, allowedRanges: restrictedRanges });
+      showEditUserDialog({ user: service.listedUser(), userService: service });
+
+      await clickSave();
+
+      expect(service.updateUser).toHaveBeenCalledWith(
+        'testuser@example.com',
+        { role: 'editor', enabled: true, allowedRanges: restrictedRanges }
+      );
+    });
+
+    test('saving an unchanged editor with ranges disabled saves a disabled configuration as before', async () => {
+      const service = createStoringUserService({
+        ...testUser,
+        allowedRanges: { enabled: false, filterGroups: [] }
+      });
+      showEditUserDialog({ user: service.listedUser(), userService: service });
+
+      await clickSave();
+
+      expect(service.updateUser).toHaveBeenCalledWith(
+        'testuser@example.com',
+        { role: 'editor', enabled: true, allowedRanges: { enabled: false, filterGroups: [] } }
       );
     });
   });

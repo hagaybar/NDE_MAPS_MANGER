@@ -635,11 +635,10 @@ async function handleSave() {
       enabled: enabledValue
     };
 
-    // Include allowedRanges for editors
+    // Always send allowedRanges: the editor's visible configuration, or
+    // null for an admin so stale stored restrictions are cleared (#128).
     const allowedRanges = buildAllowedRanges();
-    if (allowedRanges !== null) {
-      updatePayload.allowedRanges = allowedRanges;
-    }
+    updatePayload.allowedRanges = allowedRanges;
 
     await currentUserService.updateUser(currentUser.username, updatePayload);
 
