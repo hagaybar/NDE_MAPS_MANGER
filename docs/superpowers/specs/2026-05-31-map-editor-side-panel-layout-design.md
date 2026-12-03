@@ -2,7 +2,7 @@
 
 **Date:** 2026-05-31 (refreshed 2026-06-01)
 **Status:** Approved; bug cluster (Phases 1–4) SHIPPED + owner-verified live 2026-06-01. Phase 5 (layout) approved to build with the refresh below.
-**Mock-up:** `docs/map_editor_new_layout.png` · interactive 3-skin mockup `mockups/map-editor/` (Classic skin chosen)
+**Mock-up:** `docs/map_editor_new_layout.png` · interactive 3-skin mock-up (Classic skin chosen; not in this repo, held in the owner's private documentation because it names staff)
 **Plan:** `docs/superpowers/plans/2026-05-31-map-editor-side-panel-layout.md`
 **Tracking issue:** [#97](https://github.com/hagaybar/NDE_MAPS_MANGER/issues/97)
 
@@ -11,7 +11,7 @@
 ## 0. Refresh 2026-06-01 (post-mockup-feedback + #86 reality)
 
 Folded into Phase 5 (full detail in the plan's "Refresh 2026-06-01" block):
-- **Skin = Classic** (owner pick) — lift palette/type from `mockups/map-editor/themes.css`.
+- **Skin = Classic** (owner pick) — lift palette/type from the mock-up's Classic theme (private copy, see the Mock-up line above).
 - **W1** idle copy → EN: *"To see the range and collection, pick a shelf on the map. At the top of the page you can choose a floor and display style."* / HE: *"להצגת הטווח והאוסף, בחרו מדף במפה. בראש העמוד תוכלו לבחור קומה וסגנון תצוגה."* (drop "three views" line) — revises §6.1/§6.5.
 - **W2** no "back to map"; panel closes via a corner **✕** (carry the #86 close affordance) — revises §6.
 - **M1/M2** selected-shelf highlight must be a **non-covering outline** that doesn't hide adjacent shelves — revises §4 map styling.
