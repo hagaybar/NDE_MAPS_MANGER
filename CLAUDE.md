@@ -66,6 +66,21 @@ Written only:
 - New UI text goes in both `admin/i18n/he.json` and `en.json`; check RTL as well as LTR.
 - `compareCallNumbers` exists in three places; change all three together.
 
+## Lanes, issues and auto-build (the owner's agent board)
+- **Lanes** (what a board card may change): `admin/` = `admin/` plus `e2e/` (the browser tests of
+  the SPA); `lambda/` = `lambda/`; `docs/` = `docs/`; `*` = the whole repo (root files, `data/`,
+  `maps/`, `scripts/`, `.github/`, `.claude/`, lock files, or two lanes). Pick the narrowest lane
+  holding every file the issue changes; a card changes only files in its lane.
+- **Issues:** every new issue is written in the work-ready format in `docs/issue-format.md`: a
+  plain-outcome title, Why, Done when, Lane, Risk, Order (`Blocked by #N`, `Blocks #N` or
+  `Any order`), Decide first, Out of scope. Too big for one PR: split it under an umbrella that is
+  never built. Once work starts the text is frozen; changes go in comments.
+- **`auto-build: safe`** only when all hold: risk low; "Decide first" empty; `Any order` and no open
+  issue waits on it; one lane, not `*`; nothing under `data/` or `maps/` changes; the card runs no
+  `tau-deploy` (deploying is a separate, owner-started step). When in doubt, leave it off. Never add
+  `auto-build: approved`: only the owner sets it, and it stands for WORKFLOW.md step 5 (the owner
+  approves the issue's "Done when" as the AC). Merging stays with the owner (step 7).
+
 ## Where to look
 - Load the `primo-maps-dev` skill (`.claude/skills/primo-maps-dev/`) before touching caching,
   the floor SVGs, the bundle/parsers, CORS, roles or deploys: the reasons behind each rule.
@@ -73,4 +88,5 @@ Written only:
 - `docs/AWS-INFRASTRUCTURE.md`: AWS IDs, CORS and cache diagnosis, the bundle flag.
 - `docs/INDEX.md`: every doc with its status; `docs/superpowers/specs/`: feature designs.
 - `WORKFLOW.md` and `.github/pull_request_template.md`: the issue loop and the PR shape.
+- `docs/issue-format.md`: the work-ready issue format.
 - `AGENTS.md`: the reviewer's brief (Codex reviews, Claude builds).

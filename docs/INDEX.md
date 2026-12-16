@@ -25,6 +25,7 @@ test or agent doc references it.
 | `03-ARCHITECTURE.md` | Current | 2026-02-26 | Serverless architecture reference. |
 | `AWS-INFRASTRUCTURE.md` | Current | 2026-11-24 | CloudFront / S3 / CORS configuration. |
 | `EDITOR-UI-REQUIREMENTS.md` | Current | 2026-03-04 | Spec of record for the live Location Editor (v2.0). |
+| `issue-format.md` | Pinned | 2026-12-16 | The work-ready issue format every new issue follows; `CLAUDE.md` points here. |
 | `issues-plain-language-overview-2026-06-09.md` | Historical | 2026-06-09 | Plain-language open-issues overview, as of June 2026. Today: the open GitHub issues. |
 
 ## Pinned — fixed path, do not move
