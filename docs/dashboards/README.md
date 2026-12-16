@@ -18,3 +18,10 @@ are archived under [`../archive/dashboards/`](../archive/dashboards/) — supers
 by the skill's engine.
 
 Name outputs `<date>-<topic>.html`. Cataloged in [`../INDEX.md`](../INDEX.md).
+
+## Held elsewhere
+
+- **Shelf-map Q&A page for visiting libraries** (issue 225): its only copy, page and PDF, lives where
+  it is published, at https://hagaybar.github.io/TAU_customModule/shelf-map-qa/ (folder
+  `shelf-map-qa/` on the `gh-pages` branch of `TAU_customModule`). Librarians have that link, so
+  never move it. Edit the page there; don't add a copy here (owner, 2026-12-16).
