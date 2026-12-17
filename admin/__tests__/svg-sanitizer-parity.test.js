@@ -48,6 +48,12 @@ const SAMPLES = {
   'a root that is not svg': [`<html ${NS}>${SHELF}</html>`, false],
   'an svg root without the SVG namespace': [`<svg>${SHELF}</svg>`, false],
   'not XML at all': ['hello', false],
+  // Code review of PR 279: files a browser cannot read must be refused too,
+  // and a leading byte-order mark (saved by some Windows editors) is harmless.
+  'an unquoted attribute value': [wrap('<rect id=x/>'), false],
+  'a bare & in text': [wrap('<text>A & B</text>'), false],
+  'an attribute with no value': [wrap('<rect hidden/>'), false],
+  'a leading byte-order mark': ['\uFEFF' + wrap(''), true],
 };
 for (const n of [0, 1, 2]) {
   SAMPLES[`the live floor plan floor_${n}.svg`] = [

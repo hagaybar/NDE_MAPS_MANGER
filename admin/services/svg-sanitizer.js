@@ -51,7 +51,10 @@ export function sanitizeSvgMarkup(source) {
   if (typeof source !== 'string' || DECLARATION.test(source)) return null;
   let doc;
   try {
-    doc = new DOMParser().parseFromString(source, 'image/svg+xml');
+    // A leading byte-order mark is harmless (browsers drop it when reading a
+    // file); strip it as the server check does.
+    const text = typeof source === 'string' ? source.replace(/^\uFEFF/, '') : source;
+    doc = new DOMParser().parseFromString(text, 'image/svg+xml');
   } catch {
     return null;
   }

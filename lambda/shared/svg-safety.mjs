@@ -48,7 +48,12 @@ export const MAX_PROBLEMS = 20;
  * @returns {Array<{code: 'NOT_SVG'|'DOCTYPE'|'ELEMENT'|'ATTRIBUTE', detail: string}>}
  *   empty when the file is safe (the add-on would show it unchanged)
  */
+const BARE_AMPERSAND = /&(?!(?:[A-Za-z_][\w.-]*|#[0-9]+|#x[0-9A-Fa-f]+);)/;
+
 export function findSvgSafetyProblems(source) {
+  // A leading byte-order mark (saved by some Windows editors) is harmless:
+  // browsers drop it when they read the file.
+  if (typeof source === 'string') source = source.replace(/^\uFEFF/, '');
   if (typeof source !== 'string' || source.trim() === '') {
     return [{ code: 'NOT_SVG', detail: 'empty file' }];
   }
@@ -57,13 +62,24 @@ export function findSvgSafetyProblems(source) {
     return [{ code: 'DOCTYPE', detail: 'document type or entity declaration' }];
   }
 
+  // A bare "&" (not starting a character or entity reference) makes the file
+  // unreadable for browsers, but xmldom does not report it (code review of
+  // PR 279). Comments and CDATA sections may hold a bare "&" legitimately.
+  const outsideCommentsAndCdata = source.replace(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>/g, '');
+  if (BARE_AMPERSAND.test(outsideCommentsAndCdata)) {
+    return [{ code: 'NOT_SVG', detail: 'not a well-formed SVG file' }];
+  }
+
   // Plain XML parsing, as the browser does: xmldom's SVG mode would assume the
   // SVG namespace for a file that does not declare it, which the add-on refuses.
   let doc;
   let parseFailed = false;
   try {
     doc = new DOMParser({
-      onError: (level) => { if (level !== 'warning') parseFailed = true; },
+      // Any parse report fails the file, warnings included: xmldom reports some
+      // malformed XML (an unquoted attribute, a bare &) only as a warning, and
+      // browsers refuse such files, so the map would not show.
+      onError: () => { parseFailed = true; },
     }).parseFromString(source, 'application/xml');
   } catch {
     parseFailed = true;

@@ -169,6 +169,19 @@ describe('publishing (promoteStaging) re-checks every staged floor plan (#205)',
     expect(cfMock.commandCalls(CreateInvalidationCommand)).toHaveLength(0);
   });
 
+  test('a staged map listed but missing does not crash publishing (code review of PR 279)', async () => {
+    stage({});
+    s3Mock.on(GetObjectCommand, { Key: 'staging/.meta.json' }).resolves(
+      streamFromString(JSON.stringify({ locked: true, owner: 'alice', files: ['maps/floor_1.svg'] }))
+    );
+    const res = await promoteStaging({ httpMethod: 'POST', headers: { authorization: 'Bearer t' }, body: '{}' });
+    // Handled as before the safety check existed: the publish step's own
+    // answer (here its rollback report), not an unhandled crash.
+    const body = JSON.parse(res.body);
+    expect(body.code).not.toBe('UNSAFE_SVG');
+    expect(body.recovery).toBe('rolled-back');
+  });
+
   test('a safe staged map (a live floor plan) still publishes', async () => {
     stage({ 'maps/floor_2.svg': LIVE[2].svg });
     const res = await promoteStaging({ httpMethod: 'POST', headers: { authorization: 'Bearer t' }, body: '{}' });

@@ -54,7 +54,15 @@ export const handler = async (event) => {
   const unsafe = [];
   for (const file of meta.files || []) {
     if (!isFloorSvgKey(file)) continue;
-    const resp = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: `staging/${file}` }));
+    let resp;
+    try {
+      resp = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: `staging/${file}` }));
+    } catch (err) {
+      // A listed file whose staged copy is gone is handled as before this
+      // check (the steps below fall back to the live copy); not a crash.
+      if (err?.name === 'NoSuchKey' || err?.$metadata?.httpStatusCode === 404) continue;
+      throw err;
+    }
     const problems = findSvgSafetyProblems(await streamToString(resp.Body));
     if (problems.length > 0) unsafe.push({ file, problems });
   }

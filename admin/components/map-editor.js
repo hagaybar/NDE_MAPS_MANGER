@@ -1,12 +1,12 @@
 import i18n from '../i18n.js?v=5';
 import { applyRoleBasedUI, getPermittedRowIds } from '../auth-guard.js?v=6';
 import { showToast } from './toast.js?v=5';
-import { getAuthHeaders, getCurrentUsername } from '../app.js?v=17';
-import { loadFloorSvg, indexShelvesById, buildRangeCountByShelf, buildKnownSvgCodes } from './map-editor/svg-loader.js?v=3';
+import { getAuthHeaders, getCurrentUsername } from '../app.js?v=18';
+import { loadFloorSvg, indexShelvesById, buildRangeCountByShelf, buildKnownSvgCodes } from './map-editor/svg-loader.js?v=4';
 import { fetchMappingCsvText } from './map-editor/csv-loader.js?v=1';
 import { buildMapEditorScaffold } from './map-editor/scaffold.js?v=1';
 import { collectionsForFloor } from './map-editor/collections.js?v=1';
-import { installPromoteRefreshListener, getFloorCacheBust } from './map-editor/promote-refresh.js?v=7';
+import { installPromoteRefreshListener, getFloorCacheBust } from './map-editor/promote-refresh.js?v=8';
 import { indexShelfLocations } from './map-editor/location-model.js';
 import { attachInteraction, applySelection } from './map-editor/svg-interaction.js?v=1';
 import { createShelfState } from './map-editor/shelf-state.js?v=3';
