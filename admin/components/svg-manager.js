@@ -1,7 +1,7 @@
 // SVG File Manager Component - Upload and Delete SVG Files
 import i18n from '../i18n.js?v=5';
 import { showToast } from './toast.js?v=5';
-import { getAuthHeaders, getCurrentUsername } from '../app.js?v=5';
+import { getAuthHeaders, getCurrentUsername } from '../app.js?v=15';
 import { applyRoleBasedUI } from '../auth-guard.js?v=5';
 import { renderStagingPanel } from './svg-manager/staging-panel.js?v=5';
 import { renderReconcileWizard } from './svg-manager/reconcile-wizard.js?v=5';
