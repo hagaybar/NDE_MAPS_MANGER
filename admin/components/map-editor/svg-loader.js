@@ -1,3 +1,5 @@
+import { sanitizeSvgMarkup } from '../../services/svg-sanitizer.js?v=2';
+
 const CLOUDFRONT_URL = 'https://d3h8i7y9p8lyw7.cloudfront.net';
 
 // Per-floor record of the ETag last served for a rendered floor SVG. Used by
@@ -31,12 +33,19 @@ export async function loadFloorSvg(floorNumber, container, cacheBust) {
   const etag = resp.headers && resp.headers.get ? resp.headers.get('etag') : null;
   if (etag) _renderedEtag[floorNumber] = etag;
   const text = await resp.text();
+  // #205: draw only the cleaned map, the same way the patron map cleans it.
+  // A file that is not a well-formed SVG is treated like a failed download.
+  const cleaned = sanitizeSvgMarkup(text);
+  if (!cleaned) {
+    container.innerHTML = `<p class="text-red-600 p-4">Could not load floor map.</p>`;
+    throw new Error(`SVG load failed: floor ${floorNumber} (not a well-formed SVG)`);
+  }
   // Preserve any non-SVG element children (e.g. the orphan-panel host)
   // across reloads. innerHTML replacement would otherwise detach them.
   const preserved = Array.from(container.children).filter(
     el => el.tagName && el.tagName.toLowerCase() !== 'svg'
   );
-  container.innerHTML = text;
+  container.innerHTML = cleaned.markup;
   for (const el of preserved) {
     container.appendChild(el);
   }

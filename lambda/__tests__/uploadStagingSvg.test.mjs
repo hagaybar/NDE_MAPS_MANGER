@@ -36,7 +36,7 @@ describe('uploadStagingSvg', () => {
   });
 
   test('writes SVG to staging/maps/floor_N.svg, acquires lock', async () => {
-    const svg = '<svg><rect id="CB_0" data-map-object="shelf"/></svg>';
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"><rect id="CB_0" data-map-object="shelf"/></svg>';
     const resp = await handler(event({ floor: 1, svgBase64: Buffer.from(svg).toString('base64') }));
     expect(resp.statusCode).toBe(200);
 
@@ -63,7 +63,7 @@ describe('uploadStagingSvg', () => {
     // lock is ever checked. Implementation (per plan) validates SVG *before*
     // attempting to acquire the lock, so we give this test a valid 1-shelf
     // SVG so it actually exercises the lock-held branch the test is named for.
-    const svg = '<svg><rect id="CC_0" data-map-object="shelf"/></svg>';
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"><rect id="CC_0" data-map-object="shelf"/></svg>';
     const resp = await handler(event({ floor: 1, svgBase64: Buffer.from(svg).toString('base64') }));
     expect(resp.statusCode).toBe(423);
     const body = JSON.parse(resp.body);
@@ -78,7 +78,7 @@ describe('uploadStagingSvg', () => {
   });
 
   test('rejects 400 for SVG with zero shelves found', async () => {
-    const noShelves = '<svg><rect id="not-a-shelf"/></svg>';
+    const noShelves = '<svg xmlns="http://www.w3.org/2000/svg"><rect id="not-a-shelf"/></svg>';
     const resp = await handler(event({ floor: 1, svgBase64: Buffer.from(noShelves).toString('base64') }));
     expect(resp.statusCode).toBe(400);
     expect(JSON.parse(resp.body).error).toMatch(/no shelves/i);

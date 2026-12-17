@@ -2,6 +2,7 @@ import { S3Client, GetObjectCommand, PutObjectCommand, HeadObjectCommand } from 
 import { CloudFrontClient, CreateInvalidationCommand } from '@aws-sdk/client-cloudfront';
 import { validateToken, createAuthResponse } from './auth-middleware.mjs';
 import { checkPermission } from './role-auth.mjs';
+import { findSvgSafetyProblems } from './shared/svg-safety.mjs';
 
 const BUCKET = 'tau-cenlib-primo-assets-hagay-3602';
 const CF_DIST_ID = 'E5SR0E5GM5GSB';
@@ -115,6 +116,25 @@ export const handler = async (event) => {
       };
     }
 
+    // Every floor plan passes the patron map's cleaning rule unchanged, or it
+    // is refused before anything is written (#205).
+    const problems = findSvgSafetyProblems(content);
+    if (problems.length > 0) {
+      return {
+        statusCode: 400,
+        headers: {
+          ...CORS_HEADERS,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          success: false,
+          error: 'The map file contains content that is not allowed in a floor plan',
+          code: 'UNSAFE_SVG',
+          problems,
+        }),
+      };
+    }
+
     // Validate SVG content
     if (!content.includes('<svg')) {
       return {
@@ -146,6 +166,7 @@ export const handler = async (event) => {
         body: JSON.stringify({
           success: false,
           error: `${sanitizedFilename} is a live floor plan: use map replacement to change it`,
+          code: 'LIVE_FLOOR_PLAN',
         }),
       };
     }
