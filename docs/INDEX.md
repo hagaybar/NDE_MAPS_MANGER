@@ -25,6 +25,7 @@ test or agent doc references it.
 | `03-ARCHITECTURE.md` | Current | 2026-02-26 | Serverless architecture reference. |
 | `AWS-INFRASTRUCTURE.md` | Current | 2026-11-24 | CloudFront / S3 / CORS configuration. |
 | `EDITOR-UI-REQUIREMENTS.md` | Current | 2026-03-04 | Spec of record for the live Location Editor (v2.0). |
+| `catch-all-collections.md` | Current | 2026-12-17 | How librarians enter a collection that covers every call number (CP and similar), the decision from #12. |
 | `issue-format.md` | Pinned | 2026-12-16 | The work-ready issue format every new issue follows; `CLAUDE.md` points here. |
 | `onboarding/NEW-LIBRARY-GUIDE.md` | Current | 2026-12-16 | Guide for another library that wants its own shelf map: Part 1 for the library team, Part 2 for its developer. Review copy: `dashboards/new-library-guide.html`. |
 | `issues-plain-language-overview-2026-06-09.md` | Historical | 2026-06-09 | Plain-language open-issues overview, as of June 2026. Today: the open GitHub issues. |
