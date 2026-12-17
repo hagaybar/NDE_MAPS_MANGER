@@ -1,0 +1,1 @@
+- 2026-12-08 · new-library-guide.html · https://claude.ai/artifact/RrsUcqxBu5MtELv6MMKDQt · onboarding guide for a new library (source: docs/onboarding/NEW-LIBRARY-GUIDE.md; approved by the owner 2026-12-16)
