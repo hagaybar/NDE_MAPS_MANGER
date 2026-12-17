@@ -27,6 +27,7 @@ test or agent doc references it.
 | `EDITOR-UI-REQUIREMENTS.md` | Current | 2026-03-04 | Spec of record for the live Location Editor (v2.0). |
 | `issue-format.md` | Pinned | 2026-12-16 | The work-ready issue format every new issue follows; `CLAUDE.md` points here. |
 | `onboarding/NEW-LIBRARY-GUIDE.md` | Current | 2026-12-16 | Guide for another library that wants its own shelf map: Part 1 for the library team, Part 2 for its developer. Review copy: `dashboards/new-library-guide.html`. |
+| `audits/2026-12-17-unseen-repeat-failures.md` | Current | 2026-12-17 | Audit for issue 204: how the app runs, and failures that can repeat unseen (refused saves filling Version History, lost concurrent saves, half-finished publishes, no alerts), with draft follow-up issues. |
 | `issues-plain-language-overview-2026-06-09.md` | Historical | 2026-06-09 | Plain-language open-issues overview, as of June 2026. Today: the open GitHub issues. |
 
 ## Pinned — fixed path, do not move
