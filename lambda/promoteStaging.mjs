@@ -3,6 +3,7 @@ import { CloudFrontClient, CreateInvalidationCommand } from '@aws-sdk/client-clo
 import { validateToken, createAuthResponse } from './auth-middleware.mjs';
 import { checkPermission } from './role-auth.mjs';
 import { parseSvg } from './shared/svg-shelves.mjs';
+import { findSvgSafetyProblems } from './shared/svg-safety.mjs';
 import { stampShelfUids } from './shared/stamp-shelf-uids.mjs';
 import { validateBundle } from './shared/validateBundle.mjs';
 import { readMeta, releaseLock } from './shared/staging-meta.mjs';
@@ -44,6 +45,26 @@ export const handler = async (event) => {
   }
   if (meta.owner !== user) {
     return createAuthResponse(423, { error: `Staging is owned by ${meta.owner}`, heldBy: meta.owner }, CORS_HEADERS);
+  }
+
+  // Safety gate (#205): every staged floor plan must pass the patron map's
+  // cleaning rule unchanged, before anything is copied live. This also catches
+  // files staged before the rule existed. Refusing keeps staging and its lock,
+  // like the bundle check below, so the admin can replace or discard the file.
+  const unsafe = [];
+  for (const file of meta.files || []) {
+    if (!isFloorSvgKey(file)) continue;
+    const resp = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: `staging/${file}` }));
+    const problems = findSvgSafetyProblems(await streamToString(resp.Body));
+    if (problems.length > 0) unsafe.push({ file, problems });
+  }
+  if (unsafe.length > 0) {
+    return createAuthResponse(422, {
+      error: 'A staged map file contains content that is not allowed in a floor plan',
+      code: 'UNSAFE_SVG',
+      files: unsafe.map((u) => u.file),
+      problems: unsafe.flatMap((u) => u.problems),
+    }, CORS_HEADERS);
   }
 
   // Re-validate as final gate

@@ -2,6 +2,7 @@ import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 import { validateToken, createAuthResponse } from './auth-middleware.mjs';
 import { checkPermission } from './role-auth.mjs';
 import { parseSvg } from './shared/svg-shelves.mjs';
+import { findSvgSafetyProblems } from './shared/svg-safety.mjs';
 import { acquireLock, recordFile } from './shared/staging-meta.mjs';
 
 const s3 = new S3Client({ region: 'us-east-1' });
@@ -48,6 +49,21 @@ export const handler = async (event) => {
     svgString = Buffer.from(svgBase64, 'base64').toString('utf-8');
   } catch {
     return createAuthResponse(400, { error: 'svgBase64 is not valid base64' }, CORS_HEADERS);
+  }
+
+  // Every floor plan passes the patron map's cleaning rule unchanged, or it
+  // is refused before anything is written (#205).
+  const problems = findSvgSafetyProblems(svgString);
+  if (problems.length > 0) {
+    const unreadable = problems.some((p) => p.code === 'NOT_SVG');
+    return createAuthResponse(400, {
+      success: false,
+      error: unreadable
+        ? 'Could not parse SVG: not a well-formed SVG file'
+        : 'The map file contains content that is not allowed in a floor plan',
+      code: 'UNSAFE_SVG',
+      problems,
+    }, CORS_HEADERS);
   }
 
   // Parse and validate the SVG
