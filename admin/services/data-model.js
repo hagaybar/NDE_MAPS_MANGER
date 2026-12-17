@@ -585,8 +585,8 @@ export function validateRow(row, allRows = [], originalRow = null) {
         }
       });
     }
-    // Check range order
-    else if (rangeStart.numeric > rangeEnd.numeric) {
+    // Check range order: the same ordering as the overlap check (#242)
+    else if (compareCallNumbers(row.rangeStart, row.rangeEnd) > 0) {
       errors.push({
         field: 'rangeEnd',
         code: 'E002',
