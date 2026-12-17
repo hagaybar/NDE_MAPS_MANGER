@@ -204,6 +204,21 @@ export function parseCallNumber(callNumber) {
 }
 
 /**
+ * Pad a Dewey call number's whole-number part to three digits ("90" -> "090",
+ * "9.5" -> "009.5") so plain string comparison orders by size (#241). Values
+ * that start with a letter (ML, MT, E, ...) are left as they are. Same rule as
+ * canonicalizeCallNumber in the Primo add-on (TAU_customModule,
+ * shelf-mapping.service.ts), so the staff app and the patron map agree.
+ */
+function canonicalizeCallNumber(value) {
+  const s = (value ?? '').toString().trim();
+  if (!s || /^[A-Za-z]/.test(s)) return s;
+  const m = s.match(/^(\d+)(.*)$/);
+  if (!m) return s;
+  return (m[1].length < 3 ? m[1].padStart(3, '0') : m[1]) + m[2];
+}
+
+/**
  * Compares two call numbers for ordering
  * @param {string} a - First call number
  * @param {string} b - Second call number
@@ -213,14 +228,14 @@ export function compareCallNumbers(a, b) {
   // Canonical call-number ordering (issue #100). MUST stay behaviorally
   // identical to compareCallNumbers in admin/utils/range-filter.js and
   // admin/services/data-model.js (parity-tested).
-  //  - DEFAULT: plain string comparison of the raw value. Dewey integer parts
-  //    are zero-padded to 3 digits so magnitude is correct; '(' sorts before
+  //  - DEFAULT: plain string comparison after canonicalizeCallNumber pads the
+  //    Dewey whole-number part to 3 digits, so magnitude is correct (#241); '(' sorts before
   //    '.' so a parenthetical sub-classification sorts right after the base and
   //    before any decimal; leading zeros stay significant.
   //  - EXCEPTION: prefixes ML / MT are NOT zero-padded — compare the prefix,
   //    then the number after it as a NATURAL number (ML5 < ML113).
-  const sa = (a ?? '').toString().trim();
-  const sb = (b ?? '').toString().trim();
+  const sa = canonicalizeCallNumber(a);
+  const sb = canonicalizeCallNumber(b);
   const pa = (sa.match(/^[A-Za-z]+/) || [''])[0].toUpperCase();
   const pb = (sb.match(/^[A-Za-z]+/) || [''])[0].toUpperCase();
   if (pa === pb && (pa === 'ML' || pa === 'MT')) {

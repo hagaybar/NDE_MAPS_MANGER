@@ -1,7 +1,7 @@
 import i18n from '../i18n.js?v=5';
-import { applyRoleBasedUI, getPermittedRowIds } from '../auth-guard.js?v=5';
+import { applyRoleBasedUI, getPermittedRowIds } from '../auth-guard.js?v=6';
 import { showToast } from './toast.js?v=5';
-import { getAuthHeaders, getCurrentUsername } from '../app.js?v=15';
+import { getAuthHeaders, getCurrentUsername } from '../app.js?v=16';
 import { loadFloorSvg, indexShelvesById, buildRangeCountByShelf, buildKnownSvgCodes } from './map-editor/svg-loader.js?v=2';
 import { fetchMappingCsvText } from './map-editor/csv-loader.js?v=1';
 import { buildMapEditorScaffold } from './map-editor/scaffold.js?v=1';

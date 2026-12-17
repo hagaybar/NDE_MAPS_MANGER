@@ -313,11 +313,26 @@ export function parseRangeBoundary(rangeValue) {
  * @returns {boolean} True if ranges have problematic interior overlap
  */
 /**
+ * Pad a Dewey call number's whole-number part to three digits ("90" -> "090",
+ * "9.5" -> "009.5") so plain string comparison orders by size (#241). Values
+ * that start with a letter (ML, MT, E, ...) are left as they are. Same rule as
+ * canonicalizeCallNumber in the Primo add-on (TAU_customModule,
+ * shelf-mapping.service.ts), so the staff app and the patron map agree.
+ */
+function canonicalizeCallNumber(value) {
+  const s = (value ?? '').toString().trim();
+  if (!s || /^[A-Za-z]/.test(s)) return s;
+  const m = s.match(/^(\d+)(.*)$/);
+  if (!m) return s;
+  return (m[1].length < 3 ? m[1].padStart(3, '0') : m[1]) + m[2];
+}
+
+/**
  * Canonical call-number ordering. Returns -1 / 0 / 1.
  *
  * Rule (owner-confirmed — see issue #100):
- *  - DEFAULT: plain string comparison of the raw value. Dewey integer parts are
- *    zero-padded to 3 digits so magnitude is correct; '(' sorts before '.' so a
+ *  - DEFAULT: plain string comparison after canonicalizeCallNumber pads the
+ *    Dewey whole-number part to 3 digits, so magnitude is correct (#241); '(' sorts before '.' so a
  *    parenthetical sub-classification sorts right after the base and before any
  *    decimal (e.g. 396(44) < 396.04 < 396.4); leading zeros stay significant
  *    (320(044) < 320(44)); different-length parentheticals order digit-by-digit
@@ -329,8 +344,8 @@ export function parseRangeBoundary(rangeValue) {
  * admin/utils/range-filter.js and lambda/range-validation.mjs.
  */
 export function compareCallNumbers(a, b) {
-  const sa = (a ?? '').toString().trim();
-  const sb = (b ?? '').toString().trim();
+  const sa = canonicalizeCallNumber(a);
+  const sb = canonicalizeCallNumber(b);
   const pa = (sa.match(/^[A-Za-z]+/) || [''])[0].toUpperCase();
   const pb = (sb.match(/^[A-Za-z]+/) || [''])[0].toUpperCase();
   if (pa === pb && (pa === 'ML' || pa === 'MT')) {

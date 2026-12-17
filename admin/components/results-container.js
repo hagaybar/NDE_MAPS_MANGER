@@ -1,6 +1,6 @@
 // Results Container Component - Grouped display of location results
 import i18n from '../i18n.js?v=5';
-import { applyRoleBasedUI } from '../auth-guard.js?v=5';
+import { applyRoleBasedUI } from '../auth-guard.js?v=6';
 import { renderLocationRow } from './location-row.js?v=5';
 
 // Fallback translations
