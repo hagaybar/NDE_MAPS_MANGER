@@ -1,23 +1,20 @@
 # Open tasks
 
-Last updated: 2026-12-17
+Last updated: 2026-12-17 (after stage 0)
 
 The order below is the roadmap the owner approved on 2026-12-17 (#260, the suggested order of
 work). New ideas are placed into it, not started directly. Items marked *safe* carry
 `auto-build: safe` and may run any time, alongside every stage.
 
 ## PRs
-- #261 (how to enter CP and other collections that cover every call number) — owner: review and merge
+- none
 
 ## Work in progress
-- #198 (should editors edit the shelf table in a spreadsheet and upload it back) — research in progress, PR to follow
-- #204 (failures that repeat unseen: endless retries, growing logs) — research in progress, PR to follow
+- none
 
 ## Next, in order
 
-Stage 0, finish what is almost done
-1. #12 (collections that cover every call number, like CP) — close once #261 is merged
-2. #198, #204 — above; then follow-up issues from #204's findings
+Stage 0 is done (2026-12-17).
 
 Stage 1, fix what can hurt the live map or its data
 3. #256 (Map Editor keeps showing the old map after publishing) — build
@@ -27,10 +24,15 @@ Stage 1, fix what can hurt the live map or its data
 7. #59 umbrella (removing a shelf keeps its entries recoverable): #233, then #234 and #235, then #236 (owner: AWS step) and #237
 8. #130 (map-upload helper fixes every floor) and #140 (it keeps every column when rewriting the table) — build
 9. #94 (preview versions saved by users whose name is an email address) — build
+9a. #265 (a refused save leaves Version History untouched) — build
+9b. #267 (a save never silently erases someone else's newer save) — owner: answer its two questions, then build
+9c. #269 (publishing either finishes or says truthfully what happened) — owner: decide the publish time limit, then build
+9d. #270 (the staging lock is safe against two admins and frees itself) — owner: choose 1 or 7 days, then build
 
 Stage 2, the test copy of the app
 10. #224 (test copy of the app, decided): phase 1, move the built-in Amazon addresses into one settings place — needs its work-ready issue; phase 2, the owner builds the copy from a written guide
 11. #54 (after a deploy, check that logged-in routes really work) — build, once the test copy exists
+11a. #271 (the owner gets an email when the app keeps failing) — owner: choose where alerts go; the AWS part is the owner's
 
 Stage 3, one editor, clear roles, a staff manual
 12. #189 umbrella (one visual editor): #249 (design), #250 (tabs per role), #251 (edit a whole collection at once), #252 (hide the old Location Editor)
@@ -46,9 +48,11 @@ Stage 5, weekly check against Alma
 18. #8 umbrella: #229 (design), #230 (comparison), #231 (owner: schedule and key), #232 (page in the app)
 
 Safe, any time
+- #266 (Map Editor says why a save was refused), #268 (the wizard never adds an entry twice)
 - #72 (upload buttons show at once they are working), #124 (a moved range shows on its new floor), #139 (buttons locked during a discard), #149 (user list shows disabled accounts), #238 and #240 (plain language on two screen groups), #243, #247, #248 (screen-reader fixes)
 
 ## Other
-- #260 (the roadmap) — close once this file is merged
+- Spreadsheet editing (recommendation in docs/superpowers/specs/, closed #198) — build small after #189, if the owner schedules it
+- Call number 30.158 in the live table may have lost a leading zero — a librarian to check
 - #148 (running-app checks that need special data) — tracking only, when the chance comes
-- A security question waiting for the owner, held outside this public list
+- Security questions waiting for the owner, held outside this public list
