@@ -5,7 +5,7 @@
 
 import authService from './auth-service.js?v=5';
 import i18n from './i18n.js?v=5';
-import { getMatchingRowIndices } from './utils/range-filter.js?v=5';
+import { getMatchingRowIndices } from './utils/range-filter.js?v=6';
 
 // Permission matrix - matches backend role-auth.mjs
 const PERMISSIONS = {

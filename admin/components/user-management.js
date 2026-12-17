@@ -6,11 +6,11 @@
 import i18n from '../i18n.js?v=5';
 import UserList from './user-list.js';
 import { showCreateUserDialog, hideCreateUserDialog } from './create-user-dialog.js';
-import { showEditUserDialog, hideEditUserDialog } from './edit-user-dialog.js?v=2';
+import { showEditUserDialog, hideEditUserDialog } from './edit-user-dialog.js?v=3';
 import { showDeleteUserConfirmDialog, hideDeleteUserConfirmDialog } from './delete-user-confirm-dialog.js';
 import { showTempPasswordDialog } from './temp-password-dialog.js';
 import * as userService from '../user-service.js';
-import { showToast } from '../app.js?v=15';
+import { showToast } from '../app.js?v=16';
 import { fetchMappingCsvText } from './map-editor/csv-loader.js?v=1';
 
 const CLOUDFRONT_URL = 'https://d3h8i7y9p8lyw7.cloudfront.net';

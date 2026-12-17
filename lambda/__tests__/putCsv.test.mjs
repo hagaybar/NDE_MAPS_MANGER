@@ -314,3 +314,35 @@ describe('putCsv — blank-row sanitation (#84)', () => {
     expect(storedBody()).toBe(csv);
   });
 });
+
+describe('putCsv — editor ranges compare call numbers by size (#241)', () => {
+  async function saveAsEditor(callNumberRanges, row) {
+    const auth = await import('../auth-middleware.mjs');
+    auth.validateToken.mockResolvedValueOnce({
+      isValid: true,
+      user: {
+        username: 'test-editor', email: 'editor@example.com', role: 'editor',
+        allowedRanges: { enabled: true, filterGroups: [{ collections: [], floors: [], callNumberRanges }] },
+      },
+    });
+    return handler(makeEvent(`${HEADER_LINE}\n${row}`, 'editor-token'));
+  }
+
+  test.each([
+    ['100', '110'],
+    ['095', '095'],
+    ['250', '250'],
+  ])('an editor limited to 90–300 may save the row %s–%s', async (start, end) => {
+    const res = await saveAsEditor([{ start: '90', end: '300' }], `Lib,Lib,COLL,אוסף,${start},${end},CB_0,d,d,0,L,L,n,n`);
+    expect(res.statusCode).toBe(200);
+  });
+
+  test('an editor limited to 90–95 may not save the row 800–900', async () => {
+    const res = await saveAsEditor([{ start: '90', end: '95' }], 'Lib,Lib,COLL,אוסף,800,900,CB_0,d,d,0,L,L,n,n');
+    expect(res.statusCode).toBe(403);
+    const dataPuts = s3Mock
+      .commandCalls(PutObjectCommand)
+      .filter((c) => c.args[0].input.Key === 'data/mapping.csv');
+    expect(dataPuts.length).toBe(0);
+  });
+});

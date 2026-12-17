@@ -1,6 +1,6 @@
 // Edit User Dialog Component - Modal dialog for editing user
 import i18n from '../i18n.js?v=5';
-import { validateRangeConfig, createEmptyRangeConfig, VALID_FLOORS } from '../utils/range-filter.js?v=5';
+import { validateRangeConfig, createEmptyRangeConfig, VALID_FLOORS } from '../utils/range-filter.js?v=6';
 
 // Store references for cleanup
 let currentOverlay = null;

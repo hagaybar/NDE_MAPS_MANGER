@@ -1,10 +1,10 @@
 // CSV Editor Component - Bilingual CSV Table Editor
 import i18n from '../i18n.js?v=5';
 import { showToast } from './toast.js?v=5';
-import { getAuthHeaders, getCurrentUsername } from '../app.js?v=15';
-import { applyRoleBasedUI, isAdmin } from '../auth-guard.js?v=5';
+import { getAuthHeaders, getCurrentUsername } from '../app.js?v=16';
+import { applyRoleBasedUI, isAdmin } from '../auth-guard.js?v=6';
 import authService from '../auth-service.js?v=5';
-import { filterRowsByRange, getMatchingRowIndices } from '../utils/range-filter.js?v=5';
+import { filterRowsByRange, getMatchingRowIndices } from '../utils/range-filter.js?v=6';
 import { getBrokenRefs } from '../services/data-model.js';
 import { validateDataset } from '../services/csv-validation.js?v=2';
 import { parseSvg } from '../services/svg-shelves.js?v=5';

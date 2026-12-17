@@ -1,8 +1,8 @@
 // Location Editor Component - New card-based UI for location management
 import i18n from '../i18n.js?v=5';
-import { applyRoleBasedUI } from '../auth-guard.js?v=5';
+import { applyRoleBasedUI } from '../auth-guard.js?v=6';
 import { renderLocationRow } from './location-row.js?v=5';
-import { setupCollapsibleSections } from './results-container.js?v=5';
+import { setupCollapsibleSections } from './results-container.js?v=6';
 import { showEditLocationDialog, setCollections } from './edit-location-dialog.js?v=7';
 import { showDeleteLocationDialog } from './delete-location-dialog.js?v=5';
 import { addToTrash, getTrashCount } from '../services/trash-service.js?v=5';
