@@ -7,6 +7,7 @@ const BUCKET = 'tau-cenlib-primo-assets-hagay-3602';
 const CF_DIST_ID = 'E5SR0E5GM5GSB';
 const PREFIX = 'maps/';
 const VERSIONS_PREFIX = 'versions/maps/';
+const LIVE_FLOOR_PLAN = /^floor_[0-2]\.svg$/i;
 
 const s3Client = new S3Client({});
 const cfClient = new CloudFrontClient({});
@@ -69,8 +70,9 @@ export const handler = async (event) => {
     return createAuthResponse(authResult.statusCode, { error: authResult.error });
   }
 
-  // Check permission - editor role required for write
-  const permResult = checkPermission(authResult.user, 'write');
+  // Administrators only (#277): the same permission the staging (map replacement)
+  // routes require. Editors change maps through the Map Editor, not this upload.
+  const permResult = checkPermission(authResult.user, 'delete');
   if (!permResult.allowed) {
     return createAuthResponse(403, { error: permResult.reason });
   }
@@ -131,6 +133,22 @@ export const handler = async (event) => {
     // Sanitize filename
     const sanitizedFilename = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
     const fileKey = `${PREFIX}${sanitizedFilename}`;
+
+    // The live floor plans change only through map replacement (staging), where
+    // they are checked against the shelf table first (#277).
+    if (LIVE_FLOOR_PLAN.test(sanitizedFilename)) {
+      return {
+        statusCode: 400,
+        headers: {
+          ...CORS_HEADERS,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          success: false,
+          error: `${sanitizedFilename} is a live floor plan: use map replacement to change it`,
+        }),
+      };
+    }
 
     // Check if file exists and backup if it does
     const exists = await fileExists(fileKey);
