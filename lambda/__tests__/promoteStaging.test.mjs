@@ -45,7 +45,7 @@ describe('promoteStaging', () => {
     );
     // Fixtures for the final re-validation
     s3Mock.on(GetObjectCommand, { Key: 'staging/maps/floor_1.svg' }).resolves(
-      streamFromString('<svg><rect id="CC_NEW" data-map-object="shelf"/></svg>')
+      streamFromString('<svg xmlns="http://www.w3.org/2000/svg"><rect id="CC_NEW" data-map-object="shelf"/></svg>')
     );
     // Floors 0 and 2 have no staged SVG — fall back to prod (must explicitly reject so fetchObjectOrFallback catches NoSuchKey)
     s3Mock.on(GetObjectCommand, { Key: 'staging/maps/floor_0.svg' }).rejects(
@@ -54,8 +54,8 @@ describe('promoteStaging', () => {
     s3Mock.on(GetObjectCommand, { Key: 'staging/maps/floor_2.svg' }).rejects(
       Object.assign(new Error('NoSuchKey'), { name: 'NoSuchKey' })
     );
-    s3Mock.on(GetObjectCommand, { Key: 'maps/floor_0.svg' }).resolves(streamFromString('<svg><rect id="CB_0" data-map-object="shelf"/></svg>'));
-    s3Mock.on(GetObjectCommand, { Key: 'maps/floor_2.svg' }).resolves(streamFromString('<svg/>'));
+    s3Mock.on(GetObjectCommand, { Key: 'maps/floor_0.svg' }).resolves(streamFromString('<svg xmlns="http://www.w3.org/2000/svg"><rect id="CB_0" data-map-object="shelf"/></svg>'));
+    s3Mock.on(GetObjectCommand, { Key: 'maps/floor_2.svg' }).resolves(streamFromString('<svg xmlns="http://www.w3.org/2000/svg"/>'));
     s3Mock.on(GetObjectCommand, { Key: 'staging/data/mapping.csv' }).resolves(
       streamFromString(`libraryName,libraryNameHe,collectionName,collectionNameHe,rangeStart,rangeEnd,svgCode,description,descriptionHe,floor,shelfLabel,shelfLabelHe,notes,notesHe
 Lib,LibHe,Coll,CollHe,000,999,CB_0,,,0,,,,
@@ -63,7 +63,7 @@ Lib,LibHe,Coll,CollHe,000,999,CC_NEW,,,1,,,,
 `)
     );
     // Production files exist — backup step will read them before promote
-    s3Mock.on(GetObjectCommand, { Key: 'maps/floor_1.svg' }).resolves(streamFromString('<svg><rect id="OLD_SHELF" data-map-object="shelf"/></svg>'));
+    s3Mock.on(GetObjectCommand, { Key: 'maps/floor_1.svg' }).resolves(streamFromString('<svg xmlns="http://www.w3.org/2000/svg"><rect id="OLD_SHELF" data-map-object="shelf"/></svg>'));
     s3Mock.on(GetObjectCommand, { Key: 'data/mapping.csv' }).resolves(streamFromString('prior-csv'));
 
     const resp = await handler(event());
@@ -108,7 +108,7 @@ Lib,LibHe,Coll,CollHe,000,999,CC_NEW,,,1,,,,
     );
     // Staged: floor_1 SVG no longer has CC_X
     s3Mock.on(GetObjectCommand, { Key: 'staging/maps/floor_1.svg' }).resolves(
-      streamFromString('<svg><rect id="CC_NEW" data-map-object="shelf"/></svg>')
+      streamFromString('<svg xmlns="http://www.w3.org/2000/svg"><rect id="CC_NEW" data-map-object="shelf"/></svg>')
     );
     // Floors 0 and 2 have no staged SVG — fall back to prod (must explicitly reject so fetchObjectOrFallback catches NoSuchKey)
     s3Mock.on(GetObjectCommand, { Key: 'staging/maps/floor_0.svg' }).rejects(
@@ -117,8 +117,8 @@ Lib,LibHe,Coll,CollHe,000,999,CC_NEW,,,1,,,,
     s3Mock.on(GetObjectCommand, { Key: 'staging/maps/floor_2.svg' }).rejects(
       Object.assign(new Error('NoSuchKey'), { name: 'NoSuchKey' })
     );
-    s3Mock.on(GetObjectCommand, { Key: 'maps/floor_0.svg' }).resolves(streamFromString('<svg/>'));
-    s3Mock.on(GetObjectCommand, { Key: 'maps/floor_2.svg' }).resolves(streamFromString('<svg/>'));
+    s3Mock.on(GetObjectCommand, { Key: 'maps/floor_0.svg' }).resolves(streamFromString('<svg xmlns="http://www.w3.org/2000/svg"/>'));
+    s3Mock.on(GetObjectCommand, { Key: 'maps/floor_2.svg' }).resolves(streamFromString('<svg xmlns="http://www.w3.org/2000/svg"/>'));
     // No staged CSV — fall back to prod
     s3Mock.on(GetObjectCommand, { Key: 'staging/data/mapping.csv' }).rejects(
       Object.assign(new Error('NoSuchKey'), { name: 'NoSuchKey' })
@@ -159,10 +159,10 @@ Lib,LibHe,Coll,CollHe,000,999,CC_X,,,1,,,,
     );
     // CB_0 is a real floor-0 shelf in production.
     s3Mock.on(GetObjectCommand, { Key: 'maps/floor_0.svg' }).resolves(
-      streamFromString('<svg><rect id="CB_0" data-map-object="shelf"/></svg>')
+      streamFromString('<svg xmlns="http://www.w3.org/2000/svg"><rect id="CB_0" data-map-object="shelf"/></svg>')
     );
-    s3Mock.on(GetObjectCommand, { Key: 'maps/floor_1.svg' }).resolves(streamFromString('<svg/>'));
-    s3Mock.on(GetObjectCommand, { Key: 'maps/floor_2.svg' }).resolves(streamFromString('<svg/>'));
+    s3Mock.on(GetObjectCommand, { Key: 'maps/floor_1.svg' }).resolves(streamFromString('<svg xmlns="http://www.w3.org/2000/svg"/>'));
+    s3Mock.on(GetObjectCommand, { Key: 'maps/floor_2.svg' }).resolves(streamFromString('<svg xmlns="http://www.w3.org/2000/svg"/>'));
     // Staged CSV: CB_0 row with a BLANK floor (10th column empty).
     s3Mock.on(GetObjectCommand, { Key: 'staging/data/mapping.csv' }).resolves(
       streamFromString(`libraryName,libraryNameHe,collectionName,collectionNameHe,rangeStart,rangeEnd,svgCode,description,descriptionHe,floor,shelfLabel,shelfLabelHe,notes,notesHe
@@ -198,7 +198,7 @@ Lib,LibHe,Coll,CollHe,000,999,CB_0,,,,,,,
     );
     // Re-validation: staged floor_0 has shelf CB_0; floors 1+2 staged absent (fall back to prod-empty).
     s3Mock.on(GetObjectCommand, { Key: 'staging/maps/floor_0.svg' }).resolves(
-      streamFromString('<svg><rect id="CB_0" data-map-object="shelf"/></svg>')
+      streamFromString('<svg xmlns="http://www.w3.org/2000/svg"><rect id="CB_0" data-map-object="shelf"/></svg>')
     );
     s3Mock.on(GetObjectCommand, { Key: 'staging/maps/floor_1.svg' }).rejects(
       Object.assign(new Error('NoSuchKey'), { name: 'NoSuchKey' })
@@ -206,8 +206,8 @@ Lib,LibHe,Coll,CollHe,000,999,CB_0,,,,,,,
     s3Mock.on(GetObjectCommand, { Key: 'staging/maps/floor_2.svg' }).rejects(
       Object.assign(new Error('NoSuchKey'), { name: 'NoSuchKey' })
     );
-    s3Mock.on(GetObjectCommand, { Key: 'maps/floor_1.svg' }).resolves(streamFromString('<svg/>'));
-    s3Mock.on(GetObjectCommand, { Key: 'maps/floor_2.svg' }).resolves(streamFromString('<svg/>'));
+    s3Mock.on(GetObjectCommand, { Key: 'maps/floor_1.svg' }).resolves(streamFromString('<svg xmlns="http://www.w3.org/2000/svg"/>'));
+    s3Mock.on(GetObjectCommand, { Key: 'maps/floor_2.svg' }).resolves(streamFromString('<svg xmlns="http://www.w3.org/2000/svg"/>'));
     // No staged CSV — fall back to prod for validation.
     s3Mock.on(GetObjectCommand, { Key: 'staging/data/mapping.csv' }).rejects(
       Object.assign(new Error('NoSuchKey'), { name: 'NoSuchKey' })
@@ -223,7 +223,7 @@ Lib,LibHe,Coll,CollHe,000,999,CB_0,,,0,,,,
   }
 
   test('creates a versioned backup of the prod SVG before overwriting it', async () => {
-    setupSingleFileSvgPromote('<svg><rect id="LEGACY_SHELF" data-map-object="shelf"/></svg>');
+    setupSingleFileSvgPromote('<svg xmlns="http://www.w3.org/2000/svg"><rect id="LEGACY_SHELF" data-map-object="shelf"/></svg>');
 
     const resp = await handler(event());
     expect(resp.statusCode).toBe(200);
@@ -261,7 +261,7 @@ Lib,LibHe,Coll,CollHe,000,999,CB_0,,,0,,,,
     );
     // Re-validation
     s3Mock.on(GetObjectCommand, { Key: 'staging/maps/floor_0.svg' }).resolves(
-      streamFromString('<svg><rect id="CB_0" data-map-object="shelf"/></svg>')
+      streamFromString('<svg xmlns="http://www.w3.org/2000/svg"><rect id="CB_0" data-map-object="shelf"/></svg>')
     );
     s3Mock.on(GetObjectCommand, { Key: 'staging/maps/floor_1.svg' }).rejects(
       Object.assign(new Error('NoSuchKey'), { name: 'NoSuchKey' })
@@ -269,8 +269,8 @@ Lib,LibHe,Coll,CollHe,000,999,CB_0,,,0,,,,
     s3Mock.on(GetObjectCommand, { Key: 'staging/maps/floor_2.svg' }).rejects(
       Object.assign(new Error('NoSuchKey'), { name: 'NoSuchKey' })
     );
-    s3Mock.on(GetObjectCommand, { Key: 'maps/floor_1.svg' }).resolves(streamFromString('<svg/>'));
-    s3Mock.on(GetObjectCommand, { Key: 'maps/floor_2.svg' }).resolves(streamFromString('<svg/>'));
+    s3Mock.on(GetObjectCommand, { Key: 'maps/floor_1.svg' }).resolves(streamFromString('<svg xmlns="http://www.w3.org/2000/svg"/>'));
+    s3Mock.on(GetObjectCommand, { Key: 'maps/floor_2.svg' }).resolves(streamFromString('<svg xmlns="http://www.w3.org/2000/svg"/>'));
     // Staged CSV
     s3Mock.on(GetObjectCommand, { Key: 'staging/data/mapping.csv' }).resolves(
       streamFromString(`libraryName,libraryNameHe,collectionName,collectionNameHe,rangeStart,rangeEnd,svgCode,description,descriptionHe,floor,shelfLabel,shelfLabelHe,notes,notesHe
@@ -278,7 +278,7 @@ Lib,LibHe,Coll,CollHe,000,999,CB_0,,,0,,,,
 `)
     );
     // Prod content used by the BACKUP step
-    s3Mock.on(GetObjectCommand, { Key: 'maps/floor_0.svg' }).resolves(streamFromString('<svg><rect id="LEGACY_SHELF" data-map-object="shelf"/></svg>'));
+    s3Mock.on(GetObjectCommand, { Key: 'maps/floor_0.svg' }).resolves(streamFromString('<svg xmlns="http://www.w3.org/2000/svg"><rect id="LEGACY_SHELF" data-map-object="shelf"/></svg>'));
     s3Mock.on(GetObjectCommand, { Key: 'data/mapping.csv' }).resolves(streamFromString('prior-csv-bytes'));
 
     const resp = await handler(event());
@@ -321,7 +321,7 @@ Lib,LibHe,Coll,CollHe,000,999,CB_0,,,0,,,,
   });
 
   test('applies MAX_VERSIONS=20 retention by deleting oldest backups beyond 20', async () => {
-    setupSingleFileSvgPromote('<svg><rect id="LEGACY_SHELF" data-map-object="shelf"/></svg>');
+    setupSingleFileSvgPromote('<svg xmlns="http://www.w3.org/2000/svg"><rect id="LEGACY_SHELF" data-map-object="shelf"/></svg>');
 
     // Simulate 22 existing backups (so 21 + the new one = 22; should prune 2).
     const existing = Array.from({ length: 22 }, (_, i) => ({
@@ -368,7 +368,7 @@ Lib,LibHe,Coll,CollHe,000,999,CB_0,,,0,,,,
     );
     // Re-validation: staged floor_1 has CC_NEW; floors 0+2 staged absent.
     s3Mock.on(GetObjectCommand, { Key: 'staging/maps/floor_1.svg' }).resolves(
-      streamFromString('<svg><rect id="CC_NEW" data-map-object="shelf"/></svg>')
+      streamFromString('<svg xmlns="http://www.w3.org/2000/svg"><rect id="CC_NEW" data-map-object="shelf"/></svg>')
     );
     s3Mock.on(GetObjectCommand, { Key: 'staging/maps/floor_0.svg' }).rejects(
       Object.assign(new Error('NoSuchKey'), { name: 'NoSuchKey' })
@@ -376,8 +376,8 @@ Lib,LibHe,Coll,CollHe,000,999,CB_0,,,0,,,,
     s3Mock.on(GetObjectCommand, { Key: 'staging/maps/floor_2.svg' }).rejects(
       Object.assign(new Error('NoSuchKey'), { name: 'NoSuchKey' })
     );
-    s3Mock.on(GetObjectCommand, { Key: 'maps/floor_0.svg' }).resolves(streamFromString('<svg/>'));
-    s3Mock.on(GetObjectCommand, { Key: 'maps/floor_2.svg' }).resolves(streamFromString('<svg/>'));
+    s3Mock.on(GetObjectCommand, { Key: 'maps/floor_0.svg' }).resolves(streamFromString('<svg xmlns="http://www.w3.org/2000/svg"/>'));
+    s3Mock.on(GetObjectCommand, { Key: 'maps/floor_2.svg' }).resolves(streamFromString('<svg xmlns="http://www.w3.org/2000/svg"/>'));
     // Staged CSV: one row referencing CC_NEW on floor 1 (validates clean).
     s3Mock.on(GetObjectCommand, { Key: 'staging/data/mapping.csv' }).resolves(
       streamFromString(`libraryName,libraryNameHe,collectionName,collectionNameHe,rangeStart,rangeEnd,svgCode,description,descriptionHe,floor,shelfLabel,shelfLabelHe,notes,notesHe
@@ -386,7 +386,7 @@ Lib,LibHe,Coll,CollHe,000,999,CC_NEW,,,1,,,,
     );
     // Prod floor_1 exists (backup read for the SVG file).
     s3Mock.on(GetObjectCommand, { Key: 'maps/floor_1.svg' }).resolves(
-      streamFromString('<svg><rect id="OLD_SHELF" data-map-object="shelf"/></svg>')
+      streamFromString('<svg xmlns="http://www.w3.org/2000/svg"><rect id="OLD_SHELF" data-map-object="shelf"/></svg>')
     );
     // Prod CSV: exists (so it gets backed up) or absent (first promote).
     if (csvHasPriorProd) {
@@ -447,7 +447,7 @@ Lib,LibHe,Coll,CollHe,000,999,CC_NEW,,,1,,,,
     );
     // Re-validation: floor_0 staged exists; floors 1+2 staged absent.
     s3Mock.on(GetObjectCommand, { Key: 'staging/maps/floor_0.svg' }).resolves(
-      streamFromString('<svg><rect id="CB_0" data-map-object="shelf"/></svg>')
+      streamFromString('<svg xmlns="http://www.w3.org/2000/svg"><rect id="CB_0" data-map-object="shelf"/></svg>')
     );
     s3Mock.on(GetObjectCommand, { Key: 'staging/maps/floor_1.svg' }).rejects(
       Object.assign(new Error('NoSuchKey'), { name: 'NoSuchKey' })
@@ -455,8 +455,8 @@ Lib,LibHe,Coll,CollHe,000,999,CC_NEW,,,1,,,,
     s3Mock.on(GetObjectCommand, { Key: 'staging/maps/floor_2.svg' }).rejects(
       Object.assign(new Error('NoSuchKey'), { name: 'NoSuchKey' })
     );
-    s3Mock.on(GetObjectCommand, { Key: 'maps/floor_1.svg' }).resolves(streamFromString('<svg/>'));
-    s3Mock.on(GetObjectCommand, { Key: 'maps/floor_2.svg' }).resolves(streamFromString('<svg/>'));
+    s3Mock.on(GetObjectCommand, { Key: 'maps/floor_1.svg' }).resolves(streamFromString('<svg xmlns="http://www.w3.org/2000/svg"/>'));
+    s3Mock.on(GetObjectCommand, { Key: 'maps/floor_2.svg' }).resolves(streamFromString('<svg xmlns="http://www.w3.org/2000/svg"/>'));
     // No staged CSV → fall back to prod for validation.
     s3Mock.on(GetObjectCommand, { Key: 'staging/data/mapping.csv' }).rejects(
       Object.assign(new Error('NoSuchKey'), { name: 'NoSuchKey' })
