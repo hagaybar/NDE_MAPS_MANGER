@@ -137,6 +137,22 @@
           "discard": "Discard this upload"
         }
       }
+    },
+    "refused": {
+      "unsafe": "This map file was not accepted:",
+      "liveFloorPlan": "This is a live floor plan. To change it, use Replace on its card.",
+      "notSvg": "it is not a readable SVG map file",
+      "doctype": "it contains a document-type declaration",
+      "script": "it contains a script",
+      "embedded": "it contains embedded web content",
+      "link": "it contains a link to another site",
+      "linkElement": "it contains a clickable link",
+      "style": "it contains a style sheet",
+      "animation": "it contains an animation",
+      "element": "it contains a part that is not allowed ({name})",
+      "codeAttribute": "it contains a code instruction ({name})",
+      "outsideReference": "it refers to something outside the file ({name})",
+      "more": "and {count} more"
     }
   },
   "validation": {

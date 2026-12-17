@@ -1,0 +1,66 @@
+/**
+ * @jest-environment jsdom
+ *
+ * #205: the server's floor-plan check (lambda/shared/svg-safety.mjs) and the
+ * Map Editor's cleaner (admin/services/svg-sanitizer.js) agree on every sample:
+ * the server finds no problem exactly when the cleaner returns a map and
+ * removes nothing. Both mirror the Primo add-on's cleaner.
+ */
+import { readFileSync } from 'fs';
+import { findSvgSafetyProblems } from '../../lambda/shared/svg-safety.mjs';
+import { sanitizeSvgMarkup } from '../services/svg-sanitizer.js';
+
+const NS = 'xmlns="http://www.w3.org/2000/svg"';
+const XL = 'xmlns:xlink="http://www.w3.org/1999/xlink"';
+const INK = 'xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"';
+const SHELF = '<rect id="CB_0" data-map-object="shelf" data-shelf-uid="u1"/>';
+const wrap = (inner, rootAttrs = '') => `<svg ${NS} ${XL}${rootAttrs}>${SHELF}${inner}</svg>`;
+
+const SAMPLES = {
+  // safe
+  'a plain shelf map': [wrap(''), true],
+  'a comment': [wrap('<!-- drawn in Inkscape -->'), true],
+  'Inkscape editor metadata': [`<svg ${NS} ${INK} inkscape:version="1.4">${SHELF}<sodipodi:namedview id="nv" inkscape:zoom="1"/></svg>`, true],
+  'an embedded picture': [wrap('<image xlink:href="data:image/png;base64,iVBORw0KGgo="/>'), true],
+  'a link to a shape in the same file': [wrap('<use xlink:href="#CB_0"/>'), true],
+  'a same-file url(#...) fill': [wrap('<defs><pattern id="p"/></defs><rect fill="url(#p)" style="fill:url(#p)"/>'), true],
+  // The add-on's rule treats a QUOTED url('#p') as outside; mirrored exactly.
+  'a quoted same-file url(\'#...\')': [wrap('<rect fill="url(\'#p\')"/>'), false],
+  'gradients, filters and text': [wrap('<defs><linearGradient id="g"><stop/></linearGradient><filter id="f"><feGaussianBlur/></filter></defs><text>A<tspan>1</tspan></text>'), true],
+  // forbidden
+  'a script element': [wrap('<script>1</script>'), false],
+  'embedded web content': [wrap('<foreignObject><div xmlns="http://www.w3.org/1999/xhtml">x</div></foreignObject>'), false],
+  'a link element': [wrap('<a href="#CB_0"><rect/></a>'), false],
+  'a style element': [wrap('<style>rect{}</style>'), false],
+  'an animation': [wrap('<set attributeName="fill" to="red"/>'), false],
+  'an onload attribute': [wrap('', ' onload="x()"'), false],
+  'an onclick on a shelf': [wrap('<rect id="X" onclick="x()"/>'), false],
+  'a javascript: href': [wrap('<use xlink:href="javascript:x()"/>'), false],
+  'a javascript: address split by a tab': [wrap('<image href="java\tscript:x()"/>'), false],
+  'an external href': [wrap('<image href="https://example.org/a.png"/>'), false],
+  'an external url(...) in style': [wrap('<rect style="fill:url(https://example.org/p.svg#g)"/>'), false],
+  'an external url(...) in fill': [wrap('<rect fill="url(https://example.org/p.svg#g)"/>'), false],
+  'an @import in style': [wrap('<rect style="@import \'x.css\'"/>'), false],
+  'an element from another namespace': [wrap('<x:thing xmlns:x="urn:x"/>'), false],
+  'a DOCTYPE/ENTITY declaration': [`<!DOCTYPE svg [<!ENTITY x "y">]>${wrap('<text>&x;</text>')}`, false],
+  'a plain DOCTYPE': [`<!DOCTYPE svg>${wrap('')}`, false],
+  'a file that is not well-formed': [`<svg ${NS}>${SHELF}<g></svg>`, false],
+  'a root that is not svg': [`<html ${NS}>${SHELF}</html>`, false],
+  'an svg root without the SVG namespace': [`<svg>${SHELF}</svg>`, false],
+  'not XML at all': ['hello', false],
+};
+for (const n of [0, 1, 2]) {
+  SAMPLES[`the live floor plan floor_${n}.svg`] = [
+    readFileSync(new URL(`../../maps/floor_${n}.svg`, import.meta.url), 'utf8'), true,
+  ];
+}
+
+describe.each(Object.entries(SAMPLES))('%s', (_name, [source, safe]) => {
+  test(`server and Map Editor agree (${safe ? 'safe' : 'forbidden'})`, () => {
+    const serverOk = findSvgSafetyProblems(source).length === 0;
+    const cleaned = sanitizeSvgMarkup(source);
+    const adminOk = cleaned !== null && cleaned.removed === 0;
+    expect(serverOk).toBe(safe);
+    expect(adminOk).toBe(safe);
+  });
+});
