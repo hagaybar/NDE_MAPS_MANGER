@@ -6,7 +6,7 @@ import { applyRoleBasedUI } from '../auth-guard.js?v=5';
 import { renderStagingPanel } from './svg-manager/staging-panel.js?v=5';
 import { renderReconcileWizard } from './svg-manager/reconcile-wizard.js?v=5';
 import { showStagingProgressModal } from './staging-progress-modal.js?v=5';
-import { pollUntilFresh, changedMapFiles } from './map-editor/promote-refresh.js?v=5';
+import { pollUntilFresh, changedMapFiles } from './map-editor/promote-refresh.js?v=6';
 
 // Fallback translations if i18n hasn't loaded yet
 const FALLBACKS = {

@@ -6,7 +6,7 @@ import { loadFloorSvg, indexShelvesById, buildRangeCountByShelf, buildKnownSvgCo
 import { fetchMappingCsvText } from './map-editor/csv-loader.js?v=1';
 import { buildMapEditorScaffold } from './map-editor/scaffold.js?v=1';
 import { collectionsForFloor } from './map-editor/collections.js?v=1';
-import { installPromoteRefreshListener, getFloorCacheBust } from './map-editor/promote-refresh.js?v=1';
+import { installPromoteRefreshListener, getFloorCacheBust } from './map-editor/promote-refresh.js?v=2';
 import { indexShelfLocations } from './map-editor/location-model.js';
 import { attachInteraction, applySelection } from './map-editor/svg-interaction.js?v=1';
 import { createShelfState } from './map-editor/shelf-state.js?v=3';
