@@ -1,7 +1,7 @@
 // SVG File Manager Component - Upload and Delete SVG Files
 import i18n from '../i18n.js?v=5';
 import { showToast } from './toast.js?v=5';
-import { getAuthHeaders, getCurrentUsername } from '../app.js?v=18';
+import { getAuthHeaders, getCurrentUsername } from '../app.js?v=19';
 import { applyRoleBasedUI } from '../auth-guard.js?v=6';
 import { renderStagingPanel } from './svg-manager/staging-panel.js?v=5';
 import { renderReconcileWizard } from './svg-manager/reconcile-wizard.js?v=5';
@@ -34,6 +34,7 @@ const FALLBACKS = {
   'svg.staging.progress.leaveWarning': { en: "I'm still working on your map — leaving now could leave it half-updated.", he: 'אני עדיין עובד על המפה שלך — יציאה עכשיו עלולה להשאיר אותה מעודכנת חלקית.' },
   // #205: why the server refused a map file
   'svg.refused.unsafe': { en: "This map file was not accepted:", he: "קובץ המפה לא התקבל:" },
+  'svg.refused.inFiles': { en: "In {files}:", he: "בקובץ {files}:" },
   'svg.refused.liveFloorPlan': { en: "This is a live floor plan. To change it, use Replace on its card.", he: "זו מפת קומה פעילה. כדי לשנות אותה, השתמשו ב\"החלף\" בכרטיס שלה." },
   'svg.refused.notSvg': { en: "it is not a readable SVG map file", he: "זה אינו קובץ מפה (SVG) תקין" },
   'svg.refused.doctype': { en: "it contains a document-type declaration", he: "הוא מכיל הצהרת סוג מסמך" },
@@ -81,6 +82,19 @@ function refusalMessage(body) {
     shown.push(t('svg.refused.more').replace('{count}', String(reasons.length - MAX_REASONS)));
   }
   return shown.length ? `${t('svg.refused.unsafe')} ${shown.join('; ')}` : t('svg.refused.unsafe');
+}
+
+/**
+ * The message for a refused publish (code review of PR 279): when a staged map
+ * is not safe, name the file(s) and the reasons in plain words; otherwise the
+ * server's own message, as before.
+ */
+function promoteFailureMessage(err) {
+  const refusal = refusalMessage(err);
+  if (!refusal) return `${t('svg.staging.promoteFailed')}: ${err && err.error ? err.error : ''}`;
+  const files = (Array.isArray(err.files) ? err.files : []).map((f) => isolate(String(f).split('/').pop()));
+  const where = files.length ? `${t('svg.refused.inFiles').replace('{files}', files.join(', '))} ` : '';
+  return `${t('svg.staging.promoteFailed')} ${where}${refusal}`;
 }
 
 // Unicode isolates keep an English element name readable inside Hebrew text.
@@ -445,7 +459,7 @@ function wireStagingActions() {
       });
       if (!resp.ok) {
         const err = await resp.json();
-        showToast(`${t('svg.staging.promoteFailed')}: ${err.error}`);
+        showToast(promoteFailureMessage(err));
         return;
       }
       // Capture promotedVersions BEFORE the panel refresh — its KEYS name the
@@ -1191,6 +1205,7 @@ function escapeHtml(str) {
 // Test-only surface — exposes internal helpers to Jest without leaking them into
 // the public module API. Keep this block at the very bottom of the file.
 export const __test = {
+  promoteFailureMessage,
   uploadFile,
   replaceFile,
   renderGrid,

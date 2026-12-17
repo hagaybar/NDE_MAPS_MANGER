@@ -140,6 +140,7 @@
     },
     "refused": {
       "unsafe": "This map file was not accepted:",
+      "inFiles": "In {files}:",
       "liveFloorPlan": "This is a live floor plan. To change it, use Replace on its card.",
       "notSvg": "it is not a readable SVG map file",
       "doctype": "it contains a document-type declaration",

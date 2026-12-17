@@ -10,7 +10,7 @@ import { showEditUserDialog, hideEditUserDialog } from './edit-user-dialog.js?v=
 import { showDeleteUserConfirmDialog, hideDeleteUserConfirmDialog } from './delete-user-confirm-dialog.js';
 import { showTempPasswordDialog } from './temp-password-dialog.js';
 import * as userService from '../user-service.js';
-import { showToast } from '../app.js?v=18';
+import { showToast } from '../app.js?v=19';
 import { fetchMappingCsvText } from './map-editor/csv-loader.js?v=1';
 
 const CLOUDFRONT_URL = 'https://d3h8i7y9p8lyw7.cloudfront.net';

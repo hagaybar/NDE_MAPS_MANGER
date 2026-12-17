@@ -95,3 +95,24 @@ for (const [locale, bundle] of [['en', en], ['he', he]]) {
 }
 
 function run(mod) { return mod.__test.uploadFile(makeFile('floor_1.svg')); }
+
+// Code review of PR 279: a refused publish (a staged map that is not safe)
+// names the file and the reasons in plain words, in both languages.
+for (const [locale, bundle] of [['en', en], ['he', he]]) {
+  const r = bundle.svg.refused || {};
+  test(`${locale}: a refused publish names the staged file and the reasons`, async () => {
+    expect(r.unsafe && r.script && r.inFiles).toBeTruthy();
+    const { mod, i18n } = await load(true);
+    i18n.locale = locale;
+    const text = mod.__test.promoteFailureMessage({
+      error: 'A staged map file contains content that is not allowed in a floor plan',
+      code: 'UNSAFE_SVG',
+      files: ['maps/floor_1.svg'],
+      problems: [{ code: 'ELEMENT', detail: 'script' }],
+    });
+    expect(text).toContain(r.unsafe);
+    expect(text).toContain(r.script);
+    expect(text).toContain('floor_1.svg');
+    expect(text).not.toContain('A staged map file contains');
+  });
+}
