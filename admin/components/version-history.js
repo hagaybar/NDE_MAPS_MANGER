@@ -1,6 +1,6 @@
 // Version History Component - Displays version history for CSV/SVG files
 import i18n from '../i18n.js?v=5';
-import { getAuthHeaders } from '../app.js?v=19';
+import { getAuthHeaders } from '../app.js?v=20';
 
 const API_ENDPOINT = 'https://tt3xt4tr09.execute-api.us-east-1.amazonaws.com/prod';
 

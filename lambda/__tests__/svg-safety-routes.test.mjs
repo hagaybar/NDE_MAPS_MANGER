@@ -46,6 +46,7 @@ const FORBIDDEN = [
   ['an external href', wrap('<image href="https://example.org/a.png"/>'), 'ATTRIBUTE'],
   ['an external url(...) in style', wrap('<rect style="fill:url(https://example.org/p.svg#g)"/>'), 'ATTRIBUTE'],
   ['an external url(...) in fill', wrap('<rect fill="url(https://example.org/p.svg#g)"/>'), 'ATTRIBUTE'],
+  ['a quoted external url(\'...\')', wrap('<rect fill="url(\'https://example.org/p.svg#g\')"/>'), 'ATTRIBUTE'],
   ['a DOCTYPE/ENTITY declaration', `<!DOCTYPE svg [<!ENTITY x "y">]>${wrap('<text>&x;</text>')}`, 'DOCTYPE'],
   ['a file that is not well-formed', `<svg ${NS}>${SHELF}<g></svg>`, 'NOT_SVG'],
   ['a root that is not svg', `<html ${NS}>${SHELF}</html>`, 'NOT_SVG'],
@@ -108,6 +109,13 @@ describe('direct "Upload New Map" (uploadSvg) refuses unsafe floor plans (#205)'
     expect(res.statusCode).toBe(200);
     const put = puts().find((p) => p.Key === `maps/copy_of_floor_${floor}.svg`);
     expect(put.Body).toBe(svg);
+  });
+
+  test('a quoted same-file colour reference url(\'#p\') is accepted (code review of PR 279)', async () => {
+    const svg = wrap('<defs><pattern id="p"/></defs><rect fill="url(\'#p\')" style="fill:url( &quot;#p&quot; )"/>');
+    const res = await direct('legend.svg', svg);
+    expect(res.statusCode).toBe(200);
+    expect(puts().find((p) => p.Key === 'maps/legend.svg').Body).toBe(svg);
   });
 
   test('a live floor-plan name is refused with code LIVE_FLOOR_PLAN', async () => {

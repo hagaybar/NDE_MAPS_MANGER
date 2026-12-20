@@ -36,7 +36,10 @@ const ELEMENTS = new Set([
 ]);
 
 const SAFE_HREF = /^(#[\w.:-]+|data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=\s]*)$/i;
-const EXTERNAL_URL = /url\(\s*['"]?\s*(?!#)/i;
+// A url(...) that does not point inside this file. Quoted same-file references
+// (url('#p'), url( "#p" )) are inside it too. The add-on's copy still refuses
+// the quoted form; it is to be changed to this one (code review of PR 279).
+const EXTERNAL_URL = /url\((?!\s*['"]?\s*#)/i;
 const DECLARATION = /<!\s*(DOCTYPE|ENTITY)/i;
 
 const ELEMENT_NODE = 1;

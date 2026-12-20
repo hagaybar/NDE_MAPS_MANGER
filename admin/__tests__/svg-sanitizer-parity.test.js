@@ -24,8 +24,9 @@ const SAMPLES = {
   'an embedded picture': [wrap('<image xlink:href="data:image/png;base64,iVBORw0KGgo="/>'), true],
   'a link to a shape in the same file': [wrap('<use xlink:href="#CB_0"/>'), true],
   'a same-file url(#...) fill': [wrap('<defs><pattern id="p"/></defs><rect fill="url(#p)" style="fill:url(#p)"/>'), true],
-  // The add-on's rule treats a QUOTED url('#p') as outside; mirrored exactly.
-  'a quoted same-file url(\'#...\')': [wrap('<rect fill="url(\'#p\')"/>'), false],
+  // Quoted same-file references are inside the file too (owner, 2026-12-20).
+  'a quoted same-file url(\'#...\')': [wrap('<rect fill="url(\'#p\')"/>'), true],
+  'a double-quoted, spaced same-file url( "#...")': [wrap('<rect style="fill:url( &quot;#p&quot; )"/>'), true],
   'gradients, filters and text': [wrap('<defs><linearGradient id="g"><stop/></linearGradient><filter id="f"><feGaussianBlur/></filter></defs><text>A<tspan>1</tspan></text>'), true],
   // forbidden
   'a script element': [wrap('<script>1</script>'), false],
@@ -40,6 +41,7 @@ const SAMPLES = {
   'an external href': [wrap('<image href="https://example.org/a.png"/>'), false],
   'an external url(...) in style': [wrap('<rect style="fill:url(https://example.org/p.svg#g)"/>'), false],
   'an external url(...) in fill': [wrap('<rect fill="url(https://example.org/p.svg#g)"/>'), false],
+  'a quoted external url(\'...\')': [wrap('<rect fill="url(\'https://example.org/p.svg#g\')"/>'), false],
   'an @import in style': [wrap('<rect style="@import \'x.css\'"/>'), false],
   'an element from another namespace': [wrap('<x:thing xmlns:x="urn:x"/>'), false],
   'a DOCTYPE/ENTITY declaration': [`<!DOCTYPE svg [<!ENTITY x "y">]>${wrap('<text>&x;</text>')}`, false],
