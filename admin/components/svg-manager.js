@@ -1,12 +1,12 @@
 // SVG File Manager Component - Upload and Delete SVG Files
 import i18n from '../i18n.js?v=5';
 import { showToast } from './toast.js?v=5';
-import { getAuthHeaders, getCurrentUsername } from '../app.js?v=16';
+import { getAuthHeaders, getCurrentUsername } from '../app.js?v=24';
 import { applyRoleBasedUI } from '../auth-guard.js?v=6';
 import { renderStagingPanel } from './svg-manager/staging-panel.js?v=5';
 import { renderReconcileWizard } from './svg-manager/reconcile-wizard.js?v=5';
 import { showStagingProgressModal } from './staging-progress-modal.js?v=5';
-import { pollUntilFresh, changedMapFiles } from './map-editor/promote-refresh.js?v=6';
+import { pollUntilFresh, changedMapFiles } from './map-editor/promote-refresh.js?v=13';
 
 // Fallback translations if i18n hasn't loaded yet
 const FALLBACKS = {
@@ -32,6 +32,22 @@ const FALLBACKS = {
   'svg.staging.discarded':       { en: 'Discarded — nothing was published.',          he: 'הושלך — שום דבר לא פורסם.' },
   'svg.staging.discardFailed':   { en: "I couldn't discard it. Please try again.",    he: 'לא הצלחתי להשליך. נסו שוב.' },
   'svg.staging.progress.leaveWarning': { en: "I'm still working on your map — leaving now could leave it half-updated.", he: 'אני עדיין עובד על המפה שלך — יציאה עכשיו עלולה להשאיר אותה מעודכנת חלקית.' },
+  // #205: why the server refused a map file
+  'svg.refused.unsafe': { en: "This map file was not accepted:", he: "קובץ המפה לא התקבל:" },
+  'svg.refused.inFiles': { en: "In {files}:", he: "בקובץ {files}:" },
+  'svg.refused.liveFloorPlan': { en: "This is a live floor plan. To change it, use Replace on its card.", he: "זו מפת קומה פעילה. כדי לשנות אותה, השתמשו ב\"החלף\" בכרטיס שלה." },
+  'svg.refused.notSvg': { en: "it is not a readable SVG map file", he: "זה אינו קובץ מפה (SVG) תקין" },
+  'svg.refused.doctype': { en: "it contains a document-type declaration", he: "הוא מכיל הצהרת סוג מסמך" },
+  'svg.refused.script': { en: "it contains a script", he: "הוא מכיל סקריפט" },
+  'svg.refused.embedded': { en: "it contains embedded web content", he: "הוא מכיל תוכן אינטרנט משובץ" },
+  'svg.refused.link': { en: "it contains a link to another site", he: "הוא מכיל קישור לאתר אחר" },
+  'svg.refused.linkElement': { en: "it contains a clickable link", he: "הוא מכיל קישור לחיצה" },
+  'svg.refused.style': { en: "it contains a style sheet", he: "הוא מכיל גיליון סגנונות" },
+  'svg.refused.animation': { en: "it contains an animation", he: "הוא מכיל הנפשה" },
+  'svg.refused.element': { en: "it contains a part that is not allowed ({name})", he: "הוא מכיל רכיב שאינו מותר ({name})" },
+  'svg.refused.codeAttribute': { en: "it contains a code instruction ({name})", he: "הוא מכיל הוראת קוד ({name})" },
+  'svg.refused.outsideReference': { en: "it refers to something outside the file ({name})", he: "הוא מפנה למשהו מחוץ לקובץ ({name})" },
+  'svg.refused.more': { en: "and {count} more", he: "ועוד {count}" },
   'common.error': { en: 'An error occurred', he: 'אירעה שגיאה' },
   'common.loading': { en: 'Loading...', he: 'טוען...' }
 };
@@ -43,6 +59,73 @@ function t(key) {
     return FALLBACKS[key][locale] || FALLBACKS[key]['en'];
   }
   return value;
+}
+
+/**
+ * #205: turn the server's refusal of a map file into a plain-language message
+ * in the current language. Returns null when the reply carries no known code,
+ * so the caller keeps its generic message.
+ * @param {{code?: string, problems?: Array<{code: string, detail: string}>}} body
+ */
+const MAX_REASONS = 5;
+function refusalMessage(body) {
+  if (!body || typeof body !== 'object') return null;
+  if (body.code === 'LIVE_FLOOR_PLAN') return t('svg.refused.liveFloorPlan');
+  if (body.code !== 'UNSAFE_SVG') return null;
+  const reasons = [];
+  for (const p of Array.isArray(body.problems) ? body.problems : []) {
+    const reason = describeProblem(p);
+    if (reason && !reasons.includes(reason)) reasons.push(reason);
+  }
+  const shown = reasons.slice(0, MAX_REASONS);
+  if (reasons.length > MAX_REASONS) {
+    shown.push(t('svg.refused.more').replace('{count}', String(reasons.length - MAX_REASONS)));
+  }
+  return shown.length ? `${t('svg.refused.unsafe')} ${shown.join('; ')}` : t('svg.refused.unsafe');
+}
+
+/**
+ * The message for a refused publish (code review of PR 279): when a staged map
+ * is not safe, name the file(s) and the reasons in plain words; otherwise the
+ * server's own message, as before.
+ */
+function promoteFailureMessage(err) {
+  const refusal = refusalMessage(err);
+  if (!refusal) return `${t('svg.staging.promoteFailed')}: ${err && err.error ? err.error : ''}`;
+  const files = (Array.isArray(err.files) ? err.files : []).map((f) => isolate(String(f).split('/').pop()));
+  const where = files.length ? `${t('svg.refused.inFiles').replace('{files}', files.join(', '))} ` : '';
+  return `${t('svg.staging.promoteFailed')} ${where}${refusal}`;
+}
+
+// Unicode isolates keep an English element name readable inside Hebrew text.
+const isolate = (s) => `\u2068${s}\u2069`;
+
+function describeProblem(p) {
+  if (!p) return null;
+  const detail = String(p.detail || '');
+  if (p.code === 'NOT_SVG') return t('svg.refused.notSvg');
+  if (p.code === 'DOCTYPE') return t('svg.refused.doctype');
+  if (p.code === 'ELEMENT') {
+    const name = detail.toLowerCase();
+    if (name === 'script') return t('svg.refused.script');
+    if (name === 'foreignobject' || name === 'iframe') return t('svg.refused.embedded');
+    if (name === 'a') return t('svg.refused.linkElement');
+    if (name === 'style' || name === 'xml-stylesheet') return t('svg.refused.style');
+    if (name === 'set' || name.startsWith('animate')) return t('svg.refused.animation');
+    return t('svg.refused.element').replace('{name}', isolate(detail));
+  }
+  if (p.code === 'ATTRIBUTE') {
+    const attr = detail.split('/').pop().toLowerCase();
+    if (attr.startsWith('on')) return t('svg.refused.codeAttribute').replace('{name}', isolate(attr));
+    if (attr === 'href') return t('svg.refused.link');
+    return t('svg.refused.outsideReference').replace('{name}', isolate(attr));
+  }
+  return null;
+}
+
+/** Read a refused reply's body; null when it is not JSON. */
+async function readRefusal(response) {
+  try { return await response.json(); } catch { return null; }
 }
 
 // Constants
@@ -376,7 +459,7 @@ function wireStagingActions() {
       });
       if (!resp.ok) {
         const err = await resp.json();
-        showToast(`${t('svg.staging.promoteFailed')}: ${err.error}`);
+        showToast(promoteFailureMessage(err));
         return;
       }
       // Capture promotedVersions BEFORE the panel refresh — its KEYS name the
@@ -834,6 +917,11 @@ async function uploadFile(file) {
     });
 
     if (!response.ok) {
+      const reason = refusalMessage(await readRefusal(response));
+      if (reason) {
+        showToast(reason, 'error');
+        return;
+      }
       throw new Error(`HTTP error! status: ${response.status}`);
     }
 
@@ -961,7 +1049,8 @@ async function replaceFile(targetFilename, file) {
       });
       if (!resp.ok) {
         const err = await resp.json().catch(() => ({}));
-        showToast(`${t('svg.staging.uploadFailed')}: ${err.error || resp.status}`);
+        const reason = refusalMessage(err);
+        showToast(reason || `${t('svg.staging.uploadFailed')}: ${err.error || resp.status}`, reason ? 'error' : undefined);
         return;
       }
       // Trigger validation immediately
@@ -998,6 +1087,11 @@ async function replaceFile(targetFilename, file) {
     });
 
     if (!response.ok) {
+      const reason = refusalMessage(await readRefusal(response));
+      if (reason) {
+        showToast(reason, 'error');
+        return;
+      }
       throw new Error(`HTTP error! status: ${response.status}`);
     }
 
@@ -1111,6 +1205,8 @@ function escapeHtml(str) {
 // Test-only surface — exposes internal helpers to Jest without leaking them into
 // the public module API. Keep this block at the very bottom of the file.
 export const __test = {
+  promoteFailureMessage,
+  uploadFile,
   replaceFile,
   renderGrid,
   setSvgFiles(files) { svgFiles = files; },
