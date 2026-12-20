@@ -53,6 +53,7 @@ const ELEMENT_NODE = 1;
 const TEXT_NODE = 3;
 const CDATA_SECTION_NODE = 4;
 const PROCESSING_INSTRUCTION_NODE = 7;
+const NOT_XML_CHAR = /[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u;
 
 /**
  * @param {string} source
@@ -60,6 +61,8 @@ const PROCESSING_INSTRUCTION_NODE = 7;
  */
 export function sanitizeSvgMarkup(source) {
   if (typeof source !== 'string' || DECLARATION.test(source)) return null;
+  // A character XML 1.0 forbids: browsers refuse the file (fifth code review).
+  if (NOT_XML_CHAR.test(source)) return null;
   let doc;
   try {
     // A leading byte-order mark is harmless (browsers drop it when reading a
@@ -95,9 +98,10 @@ export function sanitizeSvgMarkup(source) {
         }
         removed += cleanAttributes(node);
         walk(node);
-      } else if (node.nodeType !== TEXT_NODE && node.nodeType !== CDATA_SECTION_NODE) {
-        // Comments: inert, dropped without counting. Instructions: counted.
-        if (isCountedInstruction(node)) removed++;
+      } else if (node.nodeType !== TEXT_NODE) {
+        // Comments: inert, dropped without counting. Instructions and CDATA
+        // sections: counted, as the server refuses them (fifth code review).
+        if (isCountedInstruction(node) || node.nodeType === CDATA_SECTION_NODE) removed++;
         node.parentNode.removeChild(node);
       }
     }

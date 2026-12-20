@@ -75,6 +75,11 @@ const SAMPLES = {
   'an embedded src on a picture inside a description': [wrap('<desc><image src="data:image/png;base64,iVBORw0KGgo="/></desc>'), true],
   'a srcset on a picture': [wrap('<image srcset="https://example.org/t.png 1x"/>'), false],
   'a Windows export path written by Inkscape': [`<svg ${NS} ${INK} inkscape:export-filename="C:\\Users\\x\\floor.png" sodipodi:docname="floor_1.svg">${SHELF}</svg>`, true],
+  // Fifth code review of PR 279.
+  'a CDATA section': [wrap('<desc><text><![CDATA[><img src=x onerror=alert(1)>]]></text></desc>'), false],
+  'a control character in text': [wrap('<text>a\u000Bb</text>'), false],
+  'a non-character U+FFFE in text': [wrap('<text>a\uFFFEb</text>'), false],
+  'Hebrew and an emoji in text': [wrap('<text>קומה 1 \u{1F4DA}</text>'), true],
 };
 for (const n of [0, 1, 2]) {
   SAMPLES[`the live floor plan floor_${n}.svg`] = [

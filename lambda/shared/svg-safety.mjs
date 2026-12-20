@@ -58,6 +58,9 @@ export const MAX_PROBLEMS = 20;
  * @returns {Array<{code: 'NOT_SVG'|'DOCTYPE'|'ELEMENT'|'ATTRIBUTE', detail: string}>}
  *   empty when the file is safe (the add-on would show it unchanged)
  */
+// A character XML 1.0 forbids (most control characters, U+FFFE, U+FFFF):
+// browsers refuse the whole file, xmldom does not (fifth code review of PR 279).
+const NOT_XML_CHAR = /[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u;
 const BARE_AMPERSAND = /&(?!(?:[A-Za-z_][\w.-]*|#[0-9]+|#x[0-9A-Fa-f]+);)/;
 
 export function findSvgSafetyProblems(source) {
@@ -76,6 +79,9 @@ export function findSvgSafetyProblems(source) {
   // unreadable for browsers, but xmldom does not report it (code review of
   // PR 279). Comments and CDATA sections may hold a bare "&" legitimately.
   const outsideCommentsAndCdata = source.replace(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>/g, '');
+  if (NOT_XML_CHAR.test(source)) {
+    return [{ code: 'NOT_SVG', detail: 'not a well-formed SVG file' }];
+  }
   if (BARE_AMPERSAND.test(outsideCommentsAndCdata)) {
     return [{ code: 'NOT_SVG', detail: 'not a well-formed SVG file' }];
   }
@@ -130,7 +136,11 @@ export function findSvgSafetyProblems(source) {
   const walk = (el) => {
     for (let node = el.firstChild; node; node = node.nextSibling) {
       if (node.nodeType === 7) { checkInstruction(node); continue; }
-      if (node.nodeType !== 1) continue; // text, CDATA, comments: no problem
+      // A CDATA section is written back out as is, and the patron map re-reads
+      // the cleaned map as web-page markup, where it can open real web-page
+      // content (fifth code review of PR 279). The live maps have none.
+      if (node.nodeType === 4) { add('ELEMENT', 'CDATA'); continue; }
+      if (node.nodeType !== 1) continue; // text, comments: no problem
       if (!isAllowedElement(node)) {
         add('ELEMENT', node.localName || node.nodeName);
         continue; // the add-on drops the whole subtree
