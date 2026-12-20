@@ -80,6 +80,12 @@ const SAMPLES = {
   'a control character in text': [wrap('<text>a\u000Bb</text>'), false],
   'a non-character U+FFFE in text': [wrap('<text>a\uFFFEb</text>'), false],
   'Hebrew and an emoji in text': [wrap('<text>קומה 1 \u{1F4DA}</text>'), true],
+  // Sixth code review of PR 279.
+  'a reference to a forbidden character &#1;': [wrap('<text>&#1;</text>'), false],
+  'a reference to a forbidden character &#xFFFE;': [wrap('<text>&#xFFFE;</text>'), false],
+  'a reference to half a surrogate pair &#55296;': [wrap('<text>&#55296;</text>'), false],
+  'a "]]>" in text': [wrap('<text>a ]]> b</text>'), false],
+  'ordinary character references': [wrap('<text>&#1511;&#x5D5;&#10;&#x1F4DA;&amp;</text>'), true],
 };
 for (const n of [0, 1, 2]) {
   SAMPLES[`the live floor plan floor_${n}.svg`] = [

@@ -4,19 +4,19 @@
  */
 
 import i18n from './i18n.js?v=5';
-import { initCSVEditor } from './components/csv-editor.js?v=18';
-import { initSVGManager } from './components/svg-manager.js?v=16';
-import { initVersionHistory } from './components/version-history.js?v=14';
+import { initCSVEditor } from './components/csv-editor.js?v=19';
+import { initSVGManager } from './components/svg-manager.js?v=17';
+import { initVersionHistory } from './components/version-history.js?v=15';
 import { showRestoreDialog, updateRestoreDialog, hideRestoreDialog } from './components/restore-confirm-dialog.js?v=6';
-import { showVersionPreview, hideVersionPreview } from './components/version-preview.js?v=14';
+import { showVersionPreview, hideVersionPreview } from './components/version-preview.js?v=15';
 import authService from './auth-service.js?v=5';
 import authGuard, { isAdmin } from './auth-guard.js?v=6';
 import { initUserMenu } from './components/user-menu.js?v=5';
-import { initUserManagement } from './components/user-management.js?v=14';
+import { initUserManagement } from './components/user-management.js?v=15';
 import { initLocationEditor } from './components/location-editor.js?v=6';
-import { initMapEditor } from './components/map-editor.js?v=15';
+import { initMapEditor } from './components/map-editor.js?v=16';
 import { initSearchBox } from './components/search-box.js?v=5';
-import { initErrorsDashboard } from './components/errors-dashboard.js?v=19';
+import { initErrorsDashboard } from './components/errors-dashboard.js?v=20';
 import logger from './services/logger.js?v=1';
 import { preloadAllFloors } from './services/svg-parser.js';
 import { initDebugConsole } from './components/debug-console.js?v=1';

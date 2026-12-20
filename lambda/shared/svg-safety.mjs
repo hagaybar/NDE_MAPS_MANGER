@@ -82,7 +82,7 @@ export function findSvgSafetyProblems(source) {
   if (NOT_XML_CHAR.test(source)) {
     return [{ code: 'NOT_SVG', detail: 'not a well-formed SVG file' }];
   }
-  if (BARE_AMPERSAND.test(outsideCommentsAndCdata)) {
+  if (BARE_AMPERSAND.test(outsideCommentsAndCdata) || hasUnreadableMarkup(outsideCommentsAndCdata)) {
     return [{ code: 'NOT_SVG', detail: 'not a well-formed SVG file' }];
   }
 
@@ -156,6 +156,24 @@ export function findSvgSafetyProblems(source) {
   checkAttributes(root);
   walk(root);
   return problems;
+}
+
+// A file browsers refuse although the parser here may not (sixth code review
+// of PR 279): a character reference to a character XML forbids (&#1;,
+// &#xFFFE;, half a surrogate pair), or "]]>" outside a CDATA section.
+// Comments and CDATA sections are taken out before calling.
+function hasUnreadableMarkup(outsideCommentsAndCdata) {
+  if (outsideCommentsAndCdata.includes(']]>')) return true;
+  const refs = /&#(?:x([0-9A-Fa-f]+)|([0-9]+));/g;
+  let m;
+  while ((m = refs.exec(outsideCommentsAndCdata))) {
+    const cp = m[1] !== undefined ? parseInt(m[1], 16) : parseInt(m[2], 10);
+    const legal = cp === 0x9 || cp === 0xA || cp === 0xD
+      || (cp >= 0x20 && cp <= 0xD7FF) || (cp >= 0xE000 && cp <= 0xFFFD)
+      || (cp >= 0x10000 && cp <= 0x10FFFF);
+    if (!legal) return true;
+  }
+  return false;
 }
 
 function isAllowedElement(el) {

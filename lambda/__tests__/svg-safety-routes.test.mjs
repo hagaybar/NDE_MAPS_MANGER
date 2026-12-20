@@ -58,6 +58,9 @@ const FORBIDDEN = [
   // Fifth code review of PR 279.
   ['a CDATA section', wrap('<desc><text><![CDATA[><img src=x onerror=alert(1)>]]></text></desc>'), 'ELEMENT'],
   ['a control character in text', wrap('<text>a\u000Bb</text>'), 'NOT_SVG'],
+  // Sixth code review of PR 279.
+  ['a reference to a forbidden character', wrap('<text>&#1;</text>'), 'NOT_SVG'],
+  ['a "]]>" in text', wrap('<text>a ]]> b</text>'), 'NOT_SVG'],
   ['a DOCTYPE/ENTITY declaration', `<!DOCTYPE svg [<!ENTITY x "y">]>${wrap('<text>&x;</text>')}`, 'DOCTYPE'],
   ['a file that is not well-formed', `<svg ${NS}>${SHELF}<g></svg>`, 'NOT_SVG'],
   ['a root that is not svg', `<html ${NS}>${SHELF}</html>`, 'NOT_SVG'],

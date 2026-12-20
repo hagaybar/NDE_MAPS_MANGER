@@ -63,6 +63,7 @@ export function sanitizeSvgMarkup(source) {
   if (typeof source !== 'string' || DECLARATION.test(source)) return null;
   // A character XML 1.0 forbids: browsers refuse the file (fifth code review).
   if (NOT_XML_CHAR.test(source)) return null;
+  if (hasUnreadableMarkup(source.replace(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>/g, ''))) return null;
   let doc;
   try {
     // A leading byte-order mark is harmless (browsers drop it when reading a
@@ -118,6 +119,24 @@ export function sanitizeSvgMarkup(source) {
   // root: the cleaned map as parsed, for inserting without re-reading it as
   // web-page markup (fourth code review of PR 279).
   return { markup: new XMLSerializer().serializeToString(root), removed, root };
+}
+
+// A file browsers refuse although the parser here may not (sixth code review
+// of PR 279): a character reference to a character XML forbids (&#1;,
+// &#xFFFE;, half a surrogate pair), or "]]>" outside a CDATA section.
+// Comments and CDATA sections are taken out before calling.
+function hasUnreadableMarkup(outsideCommentsAndCdata) {
+  if (outsideCommentsAndCdata.includes(']]>')) return true;
+  const refs = /&#(?:x([0-9A-Fa-f]+)|([0-9]+));/g;
+  let m;
+  while ((m = refs.exec(outsideCommentsAndCdata))) {
+    const cp = m[1] !== undefined ? parseInt(m[1], 16) : parseInt(m[2], 10);
+    const legal = cp === 0x9 || cp === 0xA || cp === 0xD
+      || (cp >= 0x20 && cp <= 0xD7FF) || (cp >= 0xE000 && cp <= 0xFFFD)
+      || (cp >= 0x10000 && cp <= 0x10FFFF);
+    if (!legal) return true;
+  }
+  return false;
 }
 
 function isAllowedElement(el) {
