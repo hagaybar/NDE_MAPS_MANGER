@@ -24,9 +24,10 @@ const SAMPLES = {
   'an embedded picture': [wrap('<image xlink:href="data:image/png;base64,iVBORw0KGgo="/>'), true],
   'a link to a shape in the same file': [wrap('<use xlink:href="#CB_0"/>'), true],
   'a same-file url(#...) fill': [wrap('<defs><pattern id="p"/></defs><rect fill="url(#p)" style="fill:url(#p)"/>'), true],
-  // Quoted same-file references are inside the file too (owner, 2026-12-20).
-  'a quoted same-file url(\'#...\')': [wrap('<rect fill="url(\'#p\')"/>'), true],
-  'a double-quoted, spaced same-file url( "#...")': [wrap('<rect style="fill:url( &quot;#p&quot; )"/>'), true],
+  // The patron map still removes a QUOTED url('#p'), so it is refused here
+  // until the patron map's rule changes (third code review of PR 279).
+  'a quoted same-file url(\'#...\')': [wrap('<rect fill="url(\'#p\')"/>'), false],
+  'a double-quoted, spaced same-file url( "#...")': [wrap('<rect style="fill:url( &quot;#p&quot; )"/>'), false],
   'gradients, filters and text': [wrap('<defs><linearGradient id="g"><stop/></linearGradient><filter id="f"><feGaussianBlur/></filter></defs><text>A<tspan>1</tspan></text>'), true],
   // forbidden
   'a script element': [wrap('<script>1</script>'), false],
@@ -56,6 +57,15 @@ const SAMPLES = {
   'a bare & in text': [wrap('<text>A & B</text>'), false],
   'an attribute with no value': [wrap('<rect hidden/>'), false],
   'a leading byte-order mark': ['\uFEFF' + wrap(''), true],
+  // Third code review of PR 279.
+  'an xml declaration': ['<?xml version="1.0" encoding="UTF-8"?>' + wrap(''), true],
+  'Inkscape guides, grid, page and 3D box': [`<svg ${NS} ${INK}>${SHELF}<sodipodi:namedview id="nv"><sodipodi:guide position="0,0" orientation="1,0"/><inkscape:grid type="xygrid"/><inkscape:page x="0" y="0"/></sodipodi:namedview><defs><inkscape:perspective id="p3d"/></defs></svg>`, true],
+  'an older Inkscape metadata block': [wrap('<metadata><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:cc="http://creativecommons.org/ns#" xmlns:dc="http://purl.org/dc/elements/1.1/"><cc:Work rdf:about=""><dc:format>image/svg+xml</dc:format><dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/><dc:title/></cc:Work></rdf:RDF></metadata>'), true],
+  'web content hidden in a metadata block': [wrap('<metadata><div xmlns="http://www.w3.org/1999/xhtml">x</div></metadata>'), false],
+  'a backslash escape in style': [wrap('<rect style="fill:\\75 rl(https://example.org/x.svg#a)"/>'), false],
+  'an image-set in style': [wrap('<rect style="mask-image:image-set(\'https://example.org/p.png\' 1x)"/>'), false],
+  'a stylesheet instruction before the map': ['<?xml-stylesheet href="https://example.org/x.css"?>' + wrap(''), false],
+  'a stylesheet instruction inside the map': [wrap('<?xml-stylesheet href="https://example.org/x.css"?>'), false],
 };
 for (const n of [0, 1, 2]) {
   SAMPLES[`the live floor plan floor_${n}.svg`] = [

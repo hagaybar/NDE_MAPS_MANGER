@@ -116,3 +116,20 @@ for (const [locale, bundle] of [['en', en], ['he', he]]) {
     expect(text).not.toContain('A staged map file contains');
   });
 }
+
+// Third code review of PR 279: a style-sheet instruction (<?xml-stylesheet?>)
+// is described as a style sheet, not as an unknown part.
+for (const [locale, bundle] of [['en', en], ['he', he]]) {
+  const r = bundle.svg.refused || {};
+  test(`${locale}: a style-sheet instruction is described as a style sheet`, async () => {
+    expect(r.style).toBeTruthy();
+    const { mod, i18n } = await load(true);
+    i18n.locale = locale;
+    const text = mod.__test.promoteFailureMessage({
+      code: 'UNSAFE_SVG',
+      files: ['maps/floor_1.svg'],
+      problems: [{ code: 'ELEMENT', detail: 'xml-stylesheet' }],
+    });
+    expect(text).toContain(r.style);
+  });
+}

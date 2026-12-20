@@ -1,12 +1,12 @@
 // SVG File Manager Component - Upload and Delete SVG Files
 import i18n from '../i18n.js?v=5';
 import { showToast } from './toast.js?v=5';
-import { getAuthHeaders, getCurrentUsername } from '../app.js?v=20';
+import { getAuthHeaders, getCurrentUsername } from '../app.js?v=21';
 import { applyRoleBasedUI } from '../auth-guard.js?v=6';
 import { renderStagingPanel } from './svg-manager/staging-panel.js?v=5';
 import { renderReconcileWizard } from './svg-manager/reconcile-wizard.js?v=5';
 import { showStagingProgressModal } from './staging-progress-modal.js?v=5';
-import { pollUntilFresh, changedMapFiles } from './map-editor/promote-refresh.js?v=9';
+import { pollUntilFresh, changedMapFiles } from './map-editor/promote-refresh.js?v=10';
 
 // Fallback translations if i18n hasn't loaded yet
 const FALLBACKS = {
@@ -110,7 +110,7 @@ function describeProblem(p) {
     if (name === 'script') return t('svg.refused.script');
     if (name === 'foreignobject' || name === 'iframe') return t('svg.refused.embedded');
     if (name === 'a') return t('svg.refused.linkElement');
-    if (name === 'style') return t('svg.refused.style');
+    if (name === 'style' || name === 'xml-stylesheet') return t('svg.refused.style');
     if (name === 'set' || name.startsWith('animate')) return t('svg.refused.animation');
     return t('svg.refused.element').replace('{name}', isolate(detail));
   }

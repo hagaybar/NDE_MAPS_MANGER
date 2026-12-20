@@ -21,7 +21,17 @@ const EDITOR_NAMESPACES = new Set([
   'http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd',
   'http://www.inkscape.org/namespaces/inkscape',
 ]);
-const EDITOR_ELEMENTS = new Set(['namedview']);
+// Inkscape writes more editor data than namedview: guides, grids, pages, 3D
+// boxes, path effects. None of it is drawn and none of it can run, so any
+// element in these namespaces is accepted (third code review of PR 279). The
+// patron map drops all but namedview, which changes nothing a patron sees.
+// The same holds for the metadata block older Inkscape versions write:
+// <metadata> with RDF, Creative Commons and Dublin Core elements only.
+const METADATA_NAMESPACES = new Set([
+  'http://www.w3.org/1999/02/22-rdf-syntax-ns#',
+  'http://creativecommons.org/ns#',
+  'http://purl.org/dc/elements/1.1/',
+]);
 
 const ELEMENTS = new Set([
   'svg', 'g', 'defs', 'symbol', 'use', 'title', 'desc',
@@ -36,15 +46,17 @@ const ELEMENTS = new Set([
 ]);
 
 const SAFE_HREF = /^(#[\w.:-]+|data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=\s]*)$/i;
-// A url(...) that does not point inside this file. Quoted same-file references
-// (url('#p'), url( "#p" )) are inside it too. The add-on's copy still refuses
-// the quoted form; it is to be changed to this one (code review of PR 279).
-const EXTERNAL_URL = /url\((?!\s*['"]?\s*#)/i;
+// url(...) that is not a same-document #fragment reference. Exactly the
+// patron map's rule, which also refuses a QUOTED url('#p'): accepting it here
+// would let a map through that patrons see without that fill (third code
+// review of PR 279). To be relaxed in both places together.
+const EXTERNAL_URL = /url\(\s*['"]?\s*(?!#)/i;
 const DECLARATION = /<!\s*(DOCTYPE|ENTITY)/i;
 
 const ELEMENT_NODE = 1;
 const TEXT_NODE = 3;
 const CDATA_SECTION_NODE = 4;
+const PROCESSING_INSTRUCTION_NODE = 7;
 
 /**
  * @param {string} source
@@ -73,32 +85,43 @@ export function sanitizeSvgMarkup(source) {
   }
 
   let removed = 0;
-  const walk = (el) => {
+  // A processing instruction other than the XML declaration counts as removed,
+  // as the server refuses it (third code review of PR 279).
+  const isCountedInstruction = (node) =>
+    node.nodeType === PROCESSING_INSTRUCTION_NODE && String(node.target || '').toLowerCase() !== 'xml';
+  const walk = (el, inMetadata) => {
     for (const node of Array.from(el.childNodes)) {
       if (node.nodeType === ELEMENT_NODE) {
-        if (!isAllowedElement(node)) {
+        if (!isAllowedElement(node, inMetadata)) {
           node.parentNode.removeChild(node);
           removed++;
           continue;
         }
         removed += cleanAttributes(node);
-        walk(node);
+        walk(node, inMetadata || (node.namespaceURI === SVG_NS && node.localName === 'metadata'));
       } else if (node.nodeType !== TEXT_NODE && node.nodeType !== CDATA_SECTION_NODE) {
-        // Comments and processing instructions: inert, dropped without counting.
+        // Comments: inert, dropped without counting. Instructions: counted.
+        if (isCountedInstruction(node)) removed++;
         node.parentNode.removeChild(node);
       }
     }
   };
 
+  // Instructions before the map element are not part of what is drawn, but
+  // the server refuses them, so they count too.
+  for (const node of Array.from(doc.childNodes)) {
+    if (isCountedInstruction(node)) removed++;
+  }
   removed += cleanAttributes(root);
-  walk(root);
+  walk(root, false);
 
   return { markup: new XMLSerializer().serializeToString(root), removed };
 }
 
-function isAllowedElement(el) {
-  if (el.namespaceURI === SVG_NS) return ELEMENTS.has(el.localName);
-  return EDITOR_NAMESPACES.has(el.namespaceURI || '') && EDITOR_ELEMENTS.has(el.localName);
+function isAllowedElement(el, inMetadata) {
+  if (el.namespaceURI === SVG_NS) return ELEMENTS.has(el.localName) || el.localName === 'metadata';
+  if (EDITOR_NAMESPACES.has(el.namespaceURI || '')) return true;
+  return Boolean(inMetadata) && METADATA_NAMESPACES.has(el.namespaceURI || '');
 }
 
 function cleanAttributes(el) {
@@ -114,12 +137,16 @@ function cleanAttributes(el) {
 
 function isSafeAttribute(attr) {
   const name = attr.localName.toLowerCase();
+  const value = attr.value;
   const compact = attr.value.replace(/[\u0000- ]+/g, '').toLowerCase();
 
   if (name.startsWith('on')) return false;
   if (compact.includes('javascript:') || compact.includes('vbscript:')) return false;
   if (name === 'href') return SAFE_HREF.test(attr.value.trim());
   if (EXTERNAL_URL.test(attr.value)) return false;
+  // Ways to load an outside address without the literal text url( (third
+  // code review of PR 279): a CSS backslash escape, image-set(...).
+  if (value.includes('\\') || compact.includes('image-set(')) return false;
   if (name === 'style' && (compact.includes('@import') || compact.includes('expression('))) return false;
   return true;
 }

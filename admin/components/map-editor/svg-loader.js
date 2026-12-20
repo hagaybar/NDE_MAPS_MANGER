@@ -1,4 +1,4 @@
-import { sanitizeSvgMarkup } from '../../services/svg-sanitizer.js?v=3';
+import { sanitizeSvgMarkup } from '../../services/svg-sanitizer.js?v=4';
 
 const CLOUDFRONT_URL = 'https://d3h8i7y9p8lyw7.cloudfront.net';
 

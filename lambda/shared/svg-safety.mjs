@@ -23,7 +23,17 @@ const EDITOR_NAMESPACES = new Set([
   'http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd',
   'http://www.inkscape.org/namespaces/inkscape',
 ]);
-const EDITOR_ELEMENTS = new Set(['namedview']);
+// Inkscape writes more editor data than namedview: guides, grids, pages, 3D
+// boxes, path effects. None of it is drawn and none of it can run, so any
+// element in these namespaces is accepted (third code review of PR 279). The
+// patron map drops all but namedview, which changes nothing a patron sees.
+// The same holds for the metadata block older Inkscape versions write:
+// <metadata> with RDF, Creative Commons and Dublin Core elements only.
+const METADATA_NAMESPACES = new Set([
+  'http://www.w3.org/1999/02/22-rdf-syntax-ns#',
+  'http://creativecommons.org/ns#',
+  'http://purl.org/dc/elements/1.1/',
+]);
 
 const ELEMENTS = new Set([
   'svg', 'g', 'defs', 'symbol', 'use', 'title', 'desc',
@@ -38,10 +48,11 @@ const ELEMENTS = new Set([
 ]);
 
 const SAFE_HREF = /^(#[\w.:-]+|data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=\s]*)$/i;
-// A url(...) that does not point inside this file. Quoted same-file references
-// (url('#p'), url( "#p" )) are inside it too. The add-on's copy still refuses
-// the quoted form; it is to be changed to this one (code review of PR 279).
-const EXTERNAL_URL = /url\((?!\s*['"]?\s*#)/i;
+// url(...) that is not a same-document #fragment reference. Exactly the
+// patron map's rule, which also refuses a QUOTED url('#p'): accepting it here
+// would let a map through that patrons see without that fill (third code
+// review of PR 279). To be relaxed in both places together.
+const EXTERNAL_URL = /url\(\s*['"]?\s*(?!#)/i;
 const DECLARATION = /<!\s*(DOCTYPE|ENTITY)/i;
 
 export const MAX_PROBLEMS = 20;
@@ -112,26 +123,39 @@ export function findSvgSafetyProblems(source) {
     }
   };
 
-  const walk = (el) => {
+  // A processing instruction such as <?xml-stylesheet ...?> can make a browser
+  // load an outside style sheet when the file is opened directly. Only the
+  // XML declaration is accepted (third code review of PR 279).
+  const checkInstruction = (node) => {
+    const target = String(node.target || node.nodeName || '');
+    if (target.toLowerCase() !== 'xml') add('ELEMENT', target);
+  };
+
+  const walk = (el, inMetadata) => {
     for (let node = el.firstChild; node; node = node.nextSibling) {
+      if (node.nodeType === 7) { checkInstruction(node); continue; }
       if (node.nodeType !== 1) continue; // text, CDATA, comments: no problem
-      if (!isAllowedElement(node)) {
+      if (!isAllowedElement(node, inMetadata)) {
         add('ELEMENT', node.localName || node.nodeName);
         continue; // the add-on drops the whole subtree
       }
       checkAttributes(node);
-      walk(node);
+      walk(node, inMetadata || (node.namespaceURI === SVG_NS && node.localName === 'metadata'));
     }
   };
 
+  for (let node = doc.firstChild; node; node = node.nextSibling) {
+    if (node.nodeType === 7) checkInstruction(node);
+  }
   checkAttributes(root);
-  walk(root);
+  walk(root, false);
   return problems;
 }
 
-function isAllowedElement(el) {
-  if (el.namespaceURI === SVG_NS) return ELEMENTS.has(el.localName);
-  return EDITOR_NAMESPACES.has(el.namespaceURI || '') && EDITOR_ELEMENTS.has(el.localName);
+function isAllowedElement(el, inMetadata) {
+  if (el.namespaceURI === SVG_NS) return ELEMENTS.has(el.localName) || el.localName === 'metadata';
+  if (EDITOR_NAMESPACES.has(el.namespaceURI || '')) return true;
+  return Boolean(inMetadata) && METADATA_NAMESPACES.has(el.namespaceURI || '');
 }
 
 function isSafeAttribute(attr) {
@@ -143,6 +167,9 @@ function isSafeAttribute(attr) {
   if (compact.includes('javascript:') || compact.includes('vbscript:')) return false;
   if (name === 'href') return SAFE_HREF.test(value.trim());
   if (EXTERNAL_URL.test(value)) return false;
+  // Ways to load an outside address without the literal text url( (third
+  // code review of PR 279): a CSS backslash escape, image-set(...).
+  if (value.includes('\\') || compact.includes('image-set(')) return false;
   if (name === 'style' && (compact.includes('@import') || compact.includes('expression('))) return false;
   return true;
 }
