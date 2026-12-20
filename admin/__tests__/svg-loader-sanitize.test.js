@@ -44,3 +44,30 @@ test('a file that is not a well-formed SVG shows the "Could not load floor map" 
   expect(canvas.textContent).toContain('Could not load floor map');
   expect(canvas.querySelector('svg')).toBeNull();
 });
+
+// Fourth code review of PR 279: the cleaned map is inserted as it was parsed,
+// not re-read as web-page markup, so a part inside a description stays a map
+// part and cannot turn into a web-page picture.
+test('a picture inside a description stays a map part (not re-read as web-page markup)', async () => {
+  serve('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">'
+    + '<desc><image width="1" height="1"/></desc>'
+    + '<rect id="CB_0" data-map-object="shelf" data-shelf-uid="u1"/></svg>');
+  const canvas = document.getElementById('map-canvas');
+  const svg = await loadFloorSvg(0, canvas);
+  expect(canvas.querySelector('img')).toBeNull();
+  const part = svg.querySelector('desc').firstElementChild;
+  expect(part.namespaceURI).toBe('http://www.w3.org/2000/svg');
+  expect(part.localName).toBe('image');
+});
+
+test('a reload keeps the panels that live beside the map', async () => {
+  serve('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect id="CB_0"/></svg>');
+  const canvas = document.getElementById('map-canvas');
+  await loadFloorSvg(0, canvas);
+  const panel = document.createElement('div');
+  panel.id = 'orphan-panel';
+  canvas.appendChild(panel);
+  await loadFloorSvg(0, canvas);
+  expect(canvas.querySelectorAll('svg')).toHaveLength(1);
+  expect(canvas.querySelector('#orphan-panel')).toBe(panel);
+});

@@ -1,4 +1,4 @@
-import { sanitizeSvgMarkup } from '../../services/svg-sanitizer.js?v=4';
+import { sanitizeSvgMarkup } from '../../services/svg-sanitizer.js?v=5';
 
 const CLOUDFRONT_URL = 'https://d3h8i7y9p8lyw7.cloudfront.net';
 
@@ -45,7 +45,11 @@ export async function loadFloorSvg(floorNumber, container, cacheBust) {
   const preserved = Array.from(container.children).filter(
     el => el.tagName && el.tagName.toLowerCase() !== 'svg'
   );
-  container.innerHTML = cleaned.markup;
+  // Insert the cleaned map as parsed. Re-reading its text as web-page markup
+  // (innerHTML) would turn a picture inside a description into a web-page
+  // picture (fourth code review of PR 279).
+  container.textContent = '';
+  container.appendChild(document.importNode(cleaned.root, true));
   for (const el of preserved) {
     container.appendChild(el);
   }

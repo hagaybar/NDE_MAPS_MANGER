@@ -11,7 +11,7 @@
  * One deliberate addition, matching the server: a file with a DOCTYPE or
  * ENTITY declaration is not drawn at all (returns null).
  *
- * Returns { markup, removed } or null when the input is not a well-formed SVG
+ * Returns { markup, removed, root } or null when the input is not a well-formed SVG
  * document. Callers treat null like a failed download.
  */
 
@@ -22,16 +22,12 @@ const EDITOR_NAMESPACES = new Set([
   'http://www.inkscape.org/namespaces/inkscape',
 ]);
 // Inkscape writes more editor data than namedview: guides, grids, pages, 3D
-// boxes, path effects. None of it is drawn and none of it can run, so any
-// element in these namespaces is accepted (third code review of PR 279). The
-// patron map drops all but namedview, which changes nothing a patron sees.
-// The same holds for the metadata block older Inkscape versions write:
-// <metadata> with RDF, Creative Commons and Dublin Core elements only.
-const METADATA_NAMESPACES = new Set([
-  'http://www.w3.org/1999/02/22-rdf-syntax-ns#',
-  'http://creativecommons.org/ns#',
-  'http://purl.org/dc/elements/1.1/',
-]);
+// boxes, path effects. None of it is drawn and none of it can run, so these
+// known editor parts are accepted (third code review of PR 279); the patron
+// map drops all but namedview, which changes nothing a patron sees. Only
+// these names: a free name could be re-read as web-page markup, such as an
+// <iframe> declared in the Inkscape namespace (fourth code review).
+const EDITOR_ELEMENTS = new Set(['namedview', 'guide', 'grid', 'page', 'perspective', 'path-effect']);
 
 const ELEMENTS = new Set([
   'svg', 'g', 'defs', 'symbol', 'use', 'title', 'desc',
@@ -89,16 +85,16 @@ export function sanitizeSvgMarkup(source) {
   // as the server refuses it (third code review of PR 279).
   const isCountedInstruction = (node) =>
     node.nodeType === PROCESSING_INSTRUCTION_NODE && String(node.target || '').toLowerCase() !== 'xml';
-  const walk = (el, inMetadata) => {
+  const walk = (el) => {
     for (const node of Array.from(el.childNodes)) {
       if (node.nodeType === ELEMENT_NODE) {
-        if (!isAllowedElement(node, inMetadata)) {
+        if (!isAllowedElement(node)) {
           node.parentNode.removeChild(node);
           removed++;
           continue;
         }
         removed += cleanAttributes(node);
-        walk(node, inMetadata || (node.namespaceURI === SVG_NS && node.localName === 'metadata'));
+        walk(node);
       } else if (node.nodeType !== TEXT_NODE && node.nodeType !== CDATA_SECTION_NODE) {
         // Comments: inert, dropped without counting. Instructions: counted.
         if (isCountedInstruction(node)) removed++;
@@ -113,15 +109,16 @@ export function sanitizeSvgMarkup(source) {
     if (isCountedInstruction(node)) removed++;
   }
   removed += cleanAttributes(root);
-  walk(root, false);
+  walk(root);
 
-  return { markup: new XMLSerializer().serializeToString(root), removed };
+  // root: the cleaned map as parsed, for inserting without re-reading it as
+  // web-page markup (fourth code review of PR 279).
+  return { markup: new XMLSerializer().serializeToString(root), removed, root };
 }
 
-function isAllowedElement(el, inMetadata) {
-  if (el.namespaceURI === SVG_NS) return ELEMENTS.has(el.localName) || el.localName === 'metadata';
-  if (EDITOR_NAMESPACES.has(el.namespaceURI || '')) return true;
-  return Boolean(inMetadata) && METADATA_NAMESPACES.has(el.namespaceURI || '');
+function isAllowedElement(el) {
+  if (el.namespaceURI === SVG_NS) return ELEMENTS.has(el.localName);
+  return EDITOR_NAMESPACES.has(el.namespaceURI || '') && EDITOR_ELEMENTS.has(el.localName);
 }
 
 function cleanAttributes(el) {
@@ -142,11 +139,16 @@ function isSafeAttribute(attr) {
 
   if (name.startsWith('on')) return false;
   if (compact.includes('javascript:') || compact.includes('vbscript:')) return false;
-  if (name === 'href') return SAFE_HREF.test(attr.value.trim());
+  // A picture inside <desc> or <title> is re-read as a web-page <img> on the
+  // patron map, where src and srcset load addresses (fourth code review).
+  if (name === 'srcset') return false;
+  if (name === 'href' || name === 'src') return SAFE_HREF.test(attr.value.trim());
   if (EXTERNAL_URL.test(attr.value)) return false;
   // Ways to load an outside address without the literal text url( (third
-  // code review of PR 279): a CSS backslash escape, image-set(...).
-  if (value.includes('\\') || compact.includes('image-set(')) return false;
+  // code review of PR 279): a CSS backslash escape, image-set(...). Only on
+  // attributes without a namespace, the ones that carry styling: Inkscape's
+  // own attributes hold Windows paths such as C:\\Users\\... (fourth review).
+  if (!attr.namespaceURI && (value.includes('\\') || compact.includes('image-set('))) return false;
   if (name === 'style' && (compact.includes('@import') || compact.includes('expression('))) return false;
   return true;
 }

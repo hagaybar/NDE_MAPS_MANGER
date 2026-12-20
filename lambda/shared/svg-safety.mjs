@@ -24,16 +24,12 @@ const EDITOR_NAMESPACES = new Set([
   'http://www.inkscape.org/namespaces/inkscape',
 ]);
 // Inkscape writes more editor data than namedview: guides, grids, pages, 3D
-// boxes, path effects. None of it is drawn and none of it can run, so any
-// element in these namespaces is accepted (third code review of PR 279). The
-// patron map drops all but namedview, which changes nothing a patron sees.
-// The same holds for the metadata block older Inkscape versions write:
-// <metadata> with RDF, Creative Commons and Dublin Core elements only.
-const METADATA_NAMESPACES = new Set([
-  'http://www.w3.org/1999/02/22-rdf-syntax-ns#',
-  'http://creativecommons.org/ns#',
-  'http://purl.org/dc/elements/1.1/',
-]);
+// boxes, path effects. None of it is drawn and none of it can run, so these
+// known editor parts are accepted (third code review of PR 279); the patron
+// map drops all but namedview, which changes nothing a patron sees. Only
+// these names: a free name could be re-read as web-page markup, such as an
+// <iframe> declared in the Inkscape namespace (fourth code review).
+const EDITOR_ELEMENTS = new Set(['namedview', 'guide', 'grid', 'page', 'perspective', 'path-effect']);
 
 const ELEMENTS = new Set([
   'svg', 'g', 'defs', 'symbol', 'use', 'title', 'desc',
@@ -131,16 +127,16 @@ export function findSvgSafetyProblems(source) {
     if (target.toLowerCase() !== 'xml') add('ELEMENT', target);
   };
 
-  const walk = (el, inMetadata) => {
+  const walk = (el) => {
     for (let node = el.firstChild; node; node = node.nextSibling) {
       if (node.nodeType === 7) { checkInstruction(node); continue; }
       if (node.nodeType !== 1) continue; // text, CDATA, comments: no problem
-      if (!isAllowedElement(node, inMetadata)) {
+      if (!isAllowedElement(node)) {
         add('ELEMENT', node.localName || node.nodeName);
         continue; // the add-on drops the whole subtree
       }
       checkAttributes(node);
-      walk(node, inMetadata || (node.namespaceURI === SVG_NS && node.localName === 'metadata'));
+      walk(node);
     }
   };
 
@@ -148,14 +144,13 @@ export function findSvgSafetyProblems(source) {
     if (node.nodeType === 7) checkInstruction(node);
   }
   checkAttributes(root);
-  walk(root, false);
+  walk(root);
   return problems;
 }
 
-function isAllowedElement(el, inMetadata) {
-  if (el.namespaceURI === SVG_NS) return ELEMENTS.has(el.localName) || el.localName === 'metadata';
-  if (EDITOR_NAMESPACES.has(el.namespaceURI || '')) return true;
-  return Boolean(inMetadata) && METADATA_NAMESPACES.has(el.namespaceURI || '');
+function isAllowedElement(el) {
+  if (el.namespaceURI === SVG_NS) return ELEMENTS.has(el.localName);
+  return EDITOR_NAMESPACES.has(el.namespaceURI || '') && EDITOR_ELEMENTS.has(el.localName);
 }
 
 function isSafeAttribute(attr) {
@@ -165,11 +160,16 @@ function isSafeAttribute(attr) {
 
   if (name.startsWith('on')) return false;
   if (compact.includes('javascript:') || compact.includes('vbscript:')) return false;
-  if (name === 'href') return SAFE_HREF.test(value.trim());
+  // A picture inside <desc> or <title> is re-read as a web-page <img> on the
+  // patron map, where src and srcset load addresses (fourth code review).
+  if (name === 'srcset') return false;
+  if (name === 'href' || name === 'src') return SAFE_HREF.test(value.trim());
   if (EXTERNAL_URL.test(value)) return false;
   // Ways to load an outside address without the literal text url( (third
-  // code review of PR 279): a CSS backslash escape, image-set(...).
-  if (value.includes('\\') || compact.includes('image-set(')) return false;
+  // code review of PR 279): a CSS backslash escape, image-set(...). Only on
+  // attributes without a namespace, the ones that carry styling: Inkscape's
+  // own attributes hold Windows paths such as C:\\Users\\... (fourth review).
+  if (!attr.namespaceURI && (value.includes('\\') || compact.includes('image-set('))) return false;
   if (name === 'style' && (compact.includes('@import') || compact.includes('expression('))) return false;
   return true;
 }

@@ -3,7 +3,7 @@ import i18n from '../i18n.js?v=5';
 import { validateRow, VALIDATION_ERRORS, VALIDATION_WARNINGS, parseRangeBoundary } from '../services/data-model.js';
 import { preloadAllFloors } from '../services/svg-parser.js';
 import { showEditLocationDialog, setCollections } from './edit-location-dialog.js?v=7';
-import { getAuthHeaders } from '../app.js?v=21';
+import { getAuthHeaders } from '../app.js?v=22';
 import logger from '../services/logger.js?v=1';
 import { buildReportWorkbookModel, writeWorkbook, reportFilename } from './errors-dashboard/report-export.js';
 import { buildOverlapClusters } from './errors-dashboard/overlap-clusters.js';

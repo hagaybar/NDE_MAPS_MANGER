@@ -52,6 +52,9 @@ const FORBIDDEN = [
   ['a backslash escape in style', wrap('<rect style="fill:\\75 rl(https://example.org/x.svg#a)"/>'), 'ATTRIBUTE'],
   ['an image-set in style', wrap('<rect style="mask-image:image-set(\'https://example.org/p.png\' 1x)"/>'), 'ATTRIBUTE'],
   ['a stylesheet instruction before the map', '<?xml-stylesheet href="https://example.org/x.css"?>' + wrap(''), 'ELEMENT'],
+  // Fourth code review of PR 279.
+  ['a web-page frame in the Inkscape namespace', wrap('<iframe xmlns="http://www.inkscape.org/namespaces/inkscape" srcdoc="x"/>'), 'ELEMENT'],
+  ['an outside src on a picture inside a description', wrap('<desc><image src="https://example.org/t.png"/></desc>'), 'ATTRIBUTE'],
   ['a DOCTYPE/ENTITY declaration', `<!DOCTYPE svg [<!ENTITY x "y">]>${wrap('<text>&x;</text>')}`, 'DOCTYPE'],
   ['a file that is not well-formed', `<svg ${NS}>${SHELF}<g></svg>`, 'NOT_SVG'],
   ['a root that is not svg', `<html ${NS}>${SHELF}</html>`, 'NOT_SVG'],

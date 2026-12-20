@@ -60,12 +60,21 @@ const SAMPLES = {
   // Third code review of PR 279.
   'an xml declaration': ['<?xml version="1.0" encoding="UTF-8"?>' + wrap(''), true],
   'Inkscape guides, grid, page and 3D box': [`<svg ${NS} ${INK}>${SHELF}<sodipodi:namedview id="nv"><sodipodi:guide position="0,0" orientation="1,0"/><inkscape:grid type="xygrid"/><inkscape:page x="0" y="0"/></sodipodi:namedview><defs><inkscape:perspective id="p3d"/></defs></svg>`, true],
-  'an older Inkscape metadata block': [wrap('<metadata><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:cc="http://creativecommons.org/ns#" xmlns:dc="http://purl.org/dc/elements/1.1/"><cc:Work rdf:about=""><dc:format>image/svg+xml</dc:format><dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/><dc:title/></cc:Work></rdf:RDF></metadata>'), true],
+  // A metadata block is refused, as on the patron map: its free element names
+  // could be re-read as web-page markup (fourth code review of PR 279).
+  'an older Inkscape metadata block': [wrap('<metadata><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:cc="http://creativecommons.org/ns#" xmlns:dc="http://purl.org/dc/elements/1.1/"><cc:Work rdf:about=""><dc:format>image/svg+xml</dc:format><dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/><dc:title/></cc:Work></rdf:RDF></metadata>'), false],
   'web content hidden in a metadata block': [wrap('<metadata><div xmlns="http://www.w3.org/1999/xhtml">x</div></metadata>'), false],
   'a backslash escape in style': [wrap('<rect style="fill:\\75 rl(https://example.org/x.svg#a)"/>'), false],
   'an image-set in style': [wrap('<rect style="mask-image:image-set(\'https://example.org/p.png\' 1x)"/>'), false],
   'a stylesheet instruction before the map': ['<?xml-stylesheet href="https://example.org/x.css"?>' + wrap(''), false],
   'a stylesheet instruction inside the map': [wrap('<?xml-stylesheet href="https://example.org/x.css"?>'), false],
+  // Fourth code review of PR 279.
+  'a web-page picture in the Inkscape namespace': [wrap('<img xmlns="http://www.inkscape.org/namespaces/inkscape" src="https://example.org/t.png"/>'), false],
+  'a web-page frame in the Inkscape namespace': [wrap('<iframe xmlns="http://www.inkscape.org/namespaces/inkscape" srcdoc="x"/>'), false],
+  'an outside src on a picture inside a description': [wrap('<desc><image src="https://example.org/t.png"/></desc>'), false],
+  'an embedded src on a picture inside a description': [wrap('<desc><image src="data:image/png;base64,iVBORw0KGgo="/></desc>'), true],
+  'a srcset on a picture': [wrap('<image srcset="https://example.org/t.png 1x"/>'), false],
+  'a Windows export path written by Inkscape': [`<svg ${NS} ${INK} inkscape:export-filename="C:\\Users\\x\\floor.png" sodipodi:docname="floor_1.svg">${SHELF}</svg>`, true],
 };
 for (const n of [0, 1, 2]) {
   SAMPLES[`the live floor plan floor_${n}.svg`] = [
