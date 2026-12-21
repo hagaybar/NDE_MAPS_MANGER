@@ -1,12 +1,13 @@
 // SVG File Manager Component - Upload and Delete SVG Files
 import i18n from '../i18n.js?v=5';
 import { showToast } from './toast.js?v=5';
-import { getAuthHeaders, getCurrentUsername } from '../app.js?v=24';
-import { applyRoleBasedUI } from '../auth-guard.js?v=6';
+import { getAuthHeaders, getCurrentUsername } from '../app.js?v=25';
+import { applyRoleBasedUI } from '../auth-guard.js?v=7';
 import { renderStagingPanel } from './svg-manager/staging-panel.js?v=5';
 import { renderReconcileWizard } from './svg-manager/reconcile-wizard.js?v=5';
 import { showStagingProgressModal } from './staging-progress-modal.js?v=5';
-import { pollUntilFresh, changedMapFiles } from './map-editor/promote-refresh.js?v=13';
+import { pollUntilFresh, changedMapFiles } from './map-editor/promote-refresh.js?v=14';
+import { environment } from '../environment.js?v=1';
 
 // Fallback translations if i18n hasn't loaded yet
 const FALLBACKS = {
@@ -129,8 +130,8 @@ async function readRefusal(response) {
 }
 
 // Constants
-const API_ENDPOINT = 'https://tt3xt4tr09.execute-api.us-east-1.amazonaws.com/prod';
-const CLOUDFRONT_URL = 'https://d3h8i7y9p8lyw7.cloudfront.net';
+const API_ENDPOINT = environment.apiEndpoint;
+const CLOUDFRONT_URL = environment.publicUrl;
 const STAGING_API_BASE = `${API_ENDPOINT}/api/staging`;
 
 // Per-file cache-buster for map asset URLs, bumped after a promote so the

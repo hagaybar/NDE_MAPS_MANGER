@@ -4,22 +4,23 @@
  */
 
 import i18n from './i18n.js?v=5';
-import { initCSVEditor } from './components/csv-editor.js?v=19';
-import { initSVGManager } from './components/svg-manager.js?v=17';
-import { initVersionHistory } from './components/version-history.js?v=15';
+import { initCSVEditor } from './components/csv-editor.js?v=20';
+import { initSVGManager } from './components/svg-manager.js?v=18';
+import { initVersionHistory } from './components/version-history.js?v=16';
 import { showRestoreDialog, updateRestoreDialog, hideRestoreDialog } from './components/restore-confirm-dialog.js?v=6';
-import { showVersionPreview, hideVersionPreview } from './components/version-preview.js?v=15';
-import authService from './auth-service.js?v=5';
-import authGuard, { isAdmin } from './auth-guard.js?v=6';
-import { initUserMenu } from './components/user-menu.js?v=5';
-import { initUserManagement } from './components/user-management.js?v=15';
-import { initLocationEditor } from './components/location-editor.js?v=6';
-import { initMapEditor } from './components/map-editor.js?v=16';
+import { showVersionPreview, hideVersionPreview } from './components/version-preview.js?v=16';
+import authService from './auth-service.js?v=6';
+import authGuard, { isAdmin } from './auth-guard.js?v=7';
+import { initUserMenu } from './components/user-menu.js?v=6';
+import { initUserManagement } from './components/user-management.js?v=16';
+import { initLocationEditor } from './components/location-editor.js?v=7';
+import { initMapEditor } from './components/map-editor.js?v=17';
 import { initSearchBox } from './components/search-box.js?v=5';
-import { initErrorsDashboard } from './components/errors-dashboard.js?v=20';
+import { initErrorsDashboard } from './components/errors-dashboard.js?v=21';
 import logger from './services/logger.js?v=1';
 import { preloadAllFloors } from './services/svg-parser.js';
 import { initDebugConsole } from './components/debug-console.js?v=1';
+import { environment, applyEnvironment } from './environment.js?v=1';
 
 /**
  * Get authorization headers for API calls
@@ -49,6 +50,9 @@ export function getCurrentUsername() {
  * Initialize the application
  */
 async function init() {
+    // #284: an address this copy does not know shows a plain notice and the
+    // app does not start; the practice copy shows its SANDBOX banner.
+    if (!applyEnvironment(document, environment.name ? environment : null)) return;
     try {
         // Initialize debug console for logging
         initDebugConsole();
@@ -284,7 +288,7 @@ function handleVersionPreview(versionId) {
  *   lets the confirm dialog display the version's date and user).
  */
 async function handleVersionRestore(versionOrId) {
-    const API_ENDPOINT = 'https://tt3xt4tr09.execute-api.us-east-1.amazonaws.com/prod';
+    const API_ENDPOINT = environment.apiEndpoint;
 
     const version = typeof versionOrId === 'string'
         ? { versionId: versionOrId }

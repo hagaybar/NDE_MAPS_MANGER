@@ -4,7 +4,7 @@
  * Supports bilingual UI (English/Hebrew) and RTL layout
  */
 
-import authService from '../auth-service.js?v=5';
+import authService from '../auth-service.js?v=6';
 import i18n from '../i18n.js?v=5';
 
 /**

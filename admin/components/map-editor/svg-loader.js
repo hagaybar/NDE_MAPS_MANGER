@@ -1,6 +1,7 @@
 import { sanitizeSvgMarkup } from '../../services/svg-sanitizer.js?v=7';
+import { environment } from '../../environment.js?v=1';
 
-const CLOUDFRONT_URL = 'https://d3h8i7y9p8lyw7.cloudfront.net';
+const CLOUDFRONT_URL = environment.publicUrl;
 
 // Per-floor record of the ETag last served for a rendered floor SVG. Used by
 // the #50 poll-until-fresh refresh: after a promote, pollUntilFresh compares

@@ -5,12 +5,13 @@
  */
 
 import { FLOOR_VALUES } from './data-model.js';
+import { environment } from '../environment.js?v=1';
 
 /**
  * CloudFront URL for fetching SVG files
  * @constant {string}
  */
-const CLOUDFRONT_URL = 'https://d3h8i7y9p8lyw7.cloudfront.net';
+const CLOUDFRONT_URL = environment.publicUrl;
 
 /**
  * Cache for parsed SVG element IDs per floor

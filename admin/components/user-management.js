@@ -9,11 +9,12 @@ import { showCreateUserDialog, hideCreateUserDialog } from './create-user-dialog
 import { showEditUserDialog, hideEditUserDialog } from './edit-user-dialog.js?v=3';
 import { showDeleteUserConfirmDialog, hideDeleteUserConfirmDialog } from './delete-user-confirm-dialog.js';
 import { showTempPasswordDialog } from './temp-password-dialog.js';
-import * as userService from '../user-service.js';
-import { showToast } from '../app.js?v=24';
+import * as userService from '../user-service.js?v=2';
+import { showToast } from '../app.js?v=25';
 import { fetchMappingCsvText } from './map-editor/csv-loader.js?v=1';
+import { environment } from '../environment.js?v=1';
 
-const CLOUDFRONT_URL = 'https://d3h8i7y9p8lyw7.cloudfront.net';
+const CLOUDFRONT_URL = environment.publicUrl;
 
 /**
  * #127: the editor range editor's Collections picker is populated only from the

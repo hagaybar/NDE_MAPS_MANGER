@@ -1,15 +1,15 @@
-// Cognito configuration for Primo Maps Admin
-export const authConfig = {
-  userPoolId: 'us-east-1_g9q5cPhVg',
-  clientId: '2m6raenl0h66uvb8se2crnqibu',
-  hostedUiDomain: 'https://primo-maps-auth.auth.us-east-1.amazoncognito.com',
+// Cognito configuration for Primo Maps Admin. The pool, app id, sign-in page
+// and return address come from this copy's settings (environment.js, #284).
+import { environment } from './environment.js?v=1';
 
-  // Callback URLs based on environment
+export const authConfig = {
+  userPoolId: environment.userPoolId,
+  clientId: environment.clientId,
+  hostedUiDomain: environment.hostedUiDomain,
+
+  // Return address after sign-in, for this copy (localhost included).
   get redirectUri() {
-    if (typeof window !== 'undefined' && window.location.hostname === 'localhost') {
-      return 'http://localhost:8080/';
-    }
-    return 'https://d3h8i7y9p8lyw7.cloudfront.net/admin/index.html';
+    return environment.redirectUri;
   },
 
   // OAuth scopes

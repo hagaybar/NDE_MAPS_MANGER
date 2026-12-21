@@ -1,13 +1,14 @@
 // CSV Editor Component - Bilingual CSV Table Editor
 import i18n from '../i18n.js?v=5';
 import { showToast } from './toast.js?v=5';
-import { getAuthHeaders, getCurrentUsername } from '../app.js?v=24';
-import { applyRoleBasedUI, isAdmin } from '../auth-guard.js?v=6';
-import authService from '../auth-service.js?v=5';
+import { getAuthHeaders, getCurrentUsername } from '../app.js?v=25';
+import { applyRoleBasedUI, isAdmin } from '../auth-guard.js?v=7';
+import authService from '../auth-service.js?v=6';
 import { filterRowsByRange, getMatchingRowIndices } from '../utils/range-filter.js?v=6';
 import { getBrokenRefs } from '../services/data-model.js';
 import { validateDataset } from '../services/csv-validation.js?v=2';
 import { parseSvg } from '../services/svg-shelves.js?v=5';
+import { environment } from '../environment.js?v=1';
 
 // Fallback translations if i18n hasn't loaded yet
 const FALLBACKS = {
@@ -64,8 +65,8 @@ let lastBlockingCount = 0;          // #187: blocking-error rows in the current 
 let problemsFilterActive = false;   // #187: "show only problem rows" view filter
 let orphanFilterFloor = null;       // Floor (string) when the #119 orphan deep-link VIEW filter is active; null otherwise
 let svgShelfIdsByFloor = { 0: new Set(), 1: new Set(), 2: new Set() };
-const API_ENDPOINT = 'https://tt3xt4tr09.execute-api.us-east-1.amazonaws.com/prod';
-const CLOUDFRONT_URL = 'https://d3h8i7y9p8lyw7.cloudfront.net';
+const API_ENDPOINT = environment.apiEndpoint;
+const CLOUDFRONT_URL = environment.publicUrl;
 
 /**
  * Re-render the CSV editor in place on a language toggle. Named handler bound

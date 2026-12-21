@@ -5,9 +5,10 @@
 // caller's full reload (loadFloor) — not the low-level loadFloorSvg that the
 // first #50 attempt used (which dropped shelf interactivity).
 
-import { getRenderedEtag } from './svg-loader.js?v=9'; // same address as map-editor.js uses (issue 256)
+import { getRenderedEtag } from './svg-loader.js?v=10'; // same address as map-editor.js uses (issue 256)
 
-const CLOUDFRONT_URL = 'https://d3h8i7y9p8lyw7.cloudfront.net';
+const CLOUDFRONT_URL = environment.publicUrl;
+import { environment } from '../../environment.js?v=1';
 
 let _seq = 0;
 const _floorCacheBust = {};

@@ -1,8 +1,9 @@
 // Version Preview Component - Side panel/modal showing read-only preview of CSV version content
 import i18n from '../i18n.js?v=5';
-import { getAuthHeaders } from '../app.js?v=24';
+import { getAuthHeaders } from '../app.js?v=25';
+import { environment } from '../environment.js?v=1';
 
-const API_ENDPOINT = 'https://tt3xt4tr09.execute-api.us-east-1.amazonaws.com/prod';
+const API_ENDPOINT = environment.apiEndpoint;
 
 // Module-level variables
 let currentOnClose = null;

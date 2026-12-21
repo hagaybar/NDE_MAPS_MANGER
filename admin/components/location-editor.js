@@ -1,8 +1,8 @@
 // Location Editor Component - New card-based UI for location management
 import i18n from '../i18n.js?v=5';
-import { applyRoleBasedUI } from '../auth-guard.js?v=6';
+import { applyRoleBasedUI } from '../auth-guard.js?v=7';
 import { renderLocationRow } from './location-row.js?v=5';
-import { setupCollapsibleSections } from './results-container.js?v=6';
+import { setupCollapsibleSections } from './results-container.js?v=7';
 import { showEditLocationDialog, setCollections } from './edit-location-dialog.js?v=7';
 import { showDeleteLocationDialog } from './delete-location-dialog.js?v=5';
 import { addToTrash, getTrashCount } from '../services/trash-service.js?v=5';
@@ -11,6 +11,7 @@ import { showBatchEditDialog } from './batch-edit-dialog.js?v=5';
 import { showBatchActionBar, hideBatchActionBar, updateBatchCount } from './batch-action-bar.js?v=5';
 import { showFullTableView } from './full-table-view.js?v=5';
 import { initKeyboardShortcuts, registerDefaultShortcuts, cleanupKeyboardShortcuts } from '../services/keyboard-shortcuts.js?v=5';
+import { environment } from '../environment.js?v=1';
 
 // Module-level variables
 let csvData = [];
@@ -20,7 +21,7 @@ let selectedRows = new Set();
 // #133): initLocationEditor runs on every Location-tab visit, so an unguarded
 // anonymous listener accumulated one handler per visit.
 let _localeListenerAttached = false;
-const CLOUDFRONT_URL = 'https://d3h8i7y9p8lyw7.cloudfront.net';
+const CLOUDFRONT_URL = environment.publicUrl;
 
 // Fallback translations
 const FALLBACKS = {
@@ -676,7 +677,7 @@ async function saveFullCsv() {
 
   const csvText = convertToCSV(csvData);
 
-  const response = await fetch('https://tt3xt4tr09.execute-api.us-east-1.amazonaws.com/prod/csv', {
+  const response = await fetch(`${environment.apiEndpoint}/csv`, {
     method: 'PUT',
     headers: {
       'Authorization': `Bearer ${token}`,
@@ -738,7 +739,7 @@ async function saveRowToServer(row, index, isNew) {
   const csvText = convertToCSV(updatedCsvData);
 
   // Send to API
-  const response = await fetch('https://tt3xt4tr09.execute-api.us-east-1.amazonaws.com/prod/csv', {
+  const response = await fetch(`${environment.apiEndpoint}/csv`, {
     method: 'PUT',
     headers: {
       'Authorization': `Bearer ${token}`,

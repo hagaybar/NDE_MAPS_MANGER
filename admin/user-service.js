@@ -3,12 +3,13 @@
  * Handles user management operations through the API
  */
 
-import authService from './auth-service.js?v=5';
+import authService from './auth-service.js?v=6';
+import { environment } from './environment.js?v=1';
 
 /**
  * API base URL for user management endpoints
  */
-export const API_BASE_URL = 'https://tt3xt4tr09.execute-api.us-east-1.amazonaws.com/prod';
+export const API_BASE_URL = environment.apiEndpoint;
 
 /**
  * Default page size for pagination
