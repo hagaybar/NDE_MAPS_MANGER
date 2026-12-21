@@ -12,6 +12,7 @@ import { showBatchActionBar, hideBatchActionBar, updateBatchCount } from './batc
 import { showFullTableView } from './full-table-view.js?v=5';
 import { initKeyboardShortcuts, registerDefaultShortcuts, cleanupKeyboardShortcuts } from '../services/keyboard-shortcuts.js?v=5';
 import { environment } from '../environment.js?v=1';
+import { getAuthHeaders, getCurrentUsername } from '../app.js?v=26';
 
 // Module-level variables
 let csvData = [];
@@ -210,7 +211,7 @@ function renderEditor() {
  */
 async function loadCSVData() {
   try {
-    const response = await fetch(`${CLOUDFRONT_URL}/data/mapping.csv`);
+    const response = await fetch(`${CLOUDFRONT_URL}/data/mapping.csv`, { cache: 'no-cache' });
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`);
     }
@@ -667,90 +668,60 @@ async function handleDeleteLocation(event) {
 }
 
 /**
- * Save full CSV to server (after delete)
- */
-async function saveFullCsv() {
-  const token = localStorage.getItem('idToken');
-  if (!token) {
-    throw new Error('Not authenticated');
-  }
-
-  const csvText = convertToCSV(csvData);
-
-  const response = await fetch(`${environment.apiEndpoint}/csv`, {
-    method: 'PUT',
-    headers: {
-      'Authorization': `Bearer ${token}`,
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({ csvContent: csvText })
-  });
-
-  if (!response.ok) {
-    const error = await response.text();
-    throw new Error(error || 'Failed to save changes');
-  }
-}
-
-/**
- * Extract unique collections from CSV data
- * @returns {Array<{name: string, nameHe: string}>} Unique collections
+ * #291: the collections for the edit dialog's list, from the loaded table.
+ * Called on add, edit and batch edit, but it had never been written, so
+ * those three stopped before their dialog opened.
  */
 function extractUniqueCollections() {
-  const collectionsMap = new Map();
-
-  csvData.forEach(row => {
-    const name = row.collectionName || '';
-    const nameHe = row.collectionNameHe || '';
-
-    if (name && !collectionsMap.has(name)) {
-      collectionsMap.set(name, { name, nameHe });
-    }
-  });
-
-  return Array.from(collectionsMap.values()).sort((a, b) =>
-    a.name.localeCompare(b.name)
-  );
+  return [...new Set(csvData.map(r => r.collectionName).filter(Boolean))]
+    .map(name => {
+      const row = csvData.find(r => r.collectionName === name);
+      return { name, nameHe: row?.collectionNameHe || name };
+    });
 }
 
 /**
- * Save row to server via API
- * @param {Object} row - Row data to save
- * @param {number} index - Row index
- * @param {boolean} isNew - Whether this is a new row
+ * Save the whole shelf table (after a delete or a batch change).
+ */
+async function saveFullCsv() {
+  await putCsv(csvData);
+}
+
+/**
+ * Save one added or edited row, by saving the whole table with it.
  */
 async function saveRowToServer(row, index, isNew) {
-  // Get auth token
-  const token = localStorage.getItem('idToken');
-  if (!token) {
-    throw new Error('Not authenticated');
-  }
-
-  // For now, we'll update the full CSV
-  // In a real implementation, this would be a PATCH endpoint
   const updatedCsvData = [...csvData];
   if (isNew) {
     updatedCsvData.push(row);
   } else {
     updatedCsvData[index] = row;
   }
+  await putCsv(updatedCsvData);
+}
 
-  // Convert to CSV format
-  const csvText = convertToCSV(updatedCsvData);
-
-  // Send to API
-  const response = await fetch(`${environment.apiEndpoint}/csv`, {
+/**
+ * #291: save where the rest of the app saves (PUT <api>/api/csv, JSON
+ * { csvContent, username }, the app's sign-in header) and show the server's
+ * reason when it refuses.
+ */
+async function putCsv(rows) {
+  const response = await fetch(`${environment.apiEndpoint}/api/csv`, {
     method: 'PUT',
     headers: {
-      'Authorization': `Bearer ${token}`,
-      'Content-Type': 'text/csv'
+      'Content-Type': 'application/json',
+      ...getAuthHeaders()
     },
-    body: csvText
+    body: JSON.stringify({
+      csvContent: convertToCSV(rows),
+      username: getCurrentUsername()
+    })
   });
 
   if (!response.ok) {
-    const error = await response.text();
-    throw new Error(error || 'Failed to save changes');
+    let serverMsg = '';
+    try { const body = await response.json(); serverMsg = body?.error || body?.message || ''; } catch (_) { /* non-JSON body */ }
+    throw new Error(serverMsg || `HTTP error! status: ${response.status}`);
   }
 }
 
