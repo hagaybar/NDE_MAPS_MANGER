@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>מפת מדף חסרה 892.43</title>
+<meta name="claude:search" content="הסבר בעברית לצוות הספרייה: למה ספר עם מספר מיון 892.43 מקבל בפרימו כפתור מיקום אבל לא כפתור מפת מדף. ציר מספרים מראה אילו טווחים כל אולם קריאה מכסה בטבלת המדפים, ולצדו שתי האפשרויות לתיקון ומה בודקים במדף.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--ink:light-dark(#16181b,#eceae6);--soft:light-dark(#5b5f66,#a9adb3);--band:light-dark(#e9e5dd,#1d2024);--line:light-dark(#d5d0c6,#33373d);--shelf:light-dark(#3a6ea5,#6f9fd6);--gap:light-dark(#c8371e,#ff6b4f);--card:light-dark(#ffffff,#181b1f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Assistant,"Segoe UI",Arial,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.in{max-width:1100px;margin:0 auto}
+h1{font-size:clamp(30px,4.4vw,46px);line-height:1.1;margin:0 0 14px;font-weight:800}
+h2{font-size:clamp(22px,2.6vw,28px);line-height:1.2;margin:0 0 12px;font-weight:800}
+p{margin:0 0 12px;max-width:68ch}
+.lead{font-size:clamp(18px,2vw,21px);max-width:62ch}
+.top{background:var(--band)}
+.num{direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums;font-weight:600}
+.small{font-size:14px;color:var(--soft)}
+/* number line */
+.axis{margin-top:22px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 16px 12px}
+.row{display:grid;grid-template-columns:9.5em minmax(0,1fr);gap:12px;align-items:center;margin-block:14px}
+.room{font-weight:800;line-height:1.25}
+.room span{display:block;font-weight:400;font-size:14px;color:var(--soft)}
+.track{position:relative;height:46px;direction:ltr;background:repeating-linear-gradient(90deg,transparent 0 9.9%,var(--line) 9.9% 10%);border-radius:6px;outline:1px solid var(--line)}
+.seg{position:absolute;top:6px;bottom:6px;background:var(--shelf);border-radius:4px;color:#fff;font-size:13px;display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden}
+.hole{position:absolute;top:6px;bottom:6px;border:2px dashed var(--gap);border-radius:4px}
+.mark{position:absolute;top:-8px;bottom:-8px;width:3px;background:var(--gap);border-radius:2px}
+.ticks{display:grid;grid-template-columns:9.5em minmax(0,1fr);gap:12px}
+.tk{position:relative;height:20px;direction:ltr;font-size:13px;color:var(--soft)}
+.tk b{position:absolute;transform:translateX(-50%);font-weight:400}
+.key{display:flex;flex-wrap:wrap;gap:18px;margin-top:10px;font-size:15px}
+.key i{display:inline-block;width:22px;height:12px;border-radius:3px;vertical-align:middle;margin-inline-end:6px}
+/* steps & copies */
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;padding:0;margin:16px 0 0;list-style:none}
+.steps li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.steps li b{display:block;font-size:18px;margin-bottom:4px}
+.copies{display:grid;gap:10px;margin-top:14px}
+.copy{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;align-items:center;border-bottom:1px solid var(--line);padding:10px 0}
+.copy .what{font-weight:600}
+.tag{font-size:14px;padding:3px 10px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
+.tag.no{border-color:var(--gap);color:var(--gap);font-weight:600}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-top:16px}
+.opt{border:2px solid var(--line);border-radius:14px;padding:18px}
+.opt h3{margin:0 0 8px;font-size:20px}
+.opt .who{font-size:15px;color:var(--soft);margin:0}
+.check{background:var(--band)}
+.check ol{margin:8px 0 0;padding-inline-start:1.3em;max-width:68ch}
+.check li{margin-bottom:8px}
+@media(max-width:560px){.row,.ticks{grid-template-columns:minmax(0,1fr)}.ticks>div:first-child{display:none}.seg{font-size:11px}}
+</style>
+</head>
+<body>
+
+<section class="band top">
+<div class="in">
+<h1>למה אין כפתור "מפת מדף" לספר "אהבה" (<span class="num">892.43</span>)</h1>
+<p class="lead">הכפתור לא נשבר. הנתונים סותרים זה את זה: באלמה שני העותקים רשומים <b>באולם ב'2</b>, ואילו בטבלת המדפים של המפה מספרי המיון <span class="num">892.4</span> נמצאים רק <b>באולם ב'1</b>. המפה מחפשת את הספר באולם ב'2, לא מוצאת מדף, ולכן לא מציגה כפתור.</p>
+<p><b>מה צריך לעשות:</b> לבדוק במדף באיזה אולם שני העותקים עומדים בפועל. התשובה קובעת מה מתקנים (ראו "שתי אפשרויות" למטה).</p>
+
+<div class="axis" aria-label="אילו מספרי מיון כל אולם מכסה בטבלת המדפים">
+  <div class="row">
+    <div class="room">אולם ב'2 <span>KB2 · כאן אלמה רושמת את העותקים</span></div>
+    <div class="track">
+      <div class="seg" style="left:0%;width:30%">מדף 63 ב'</div>
+      <div class="hole" style="left:30%;width:20%" title="892.3 עד 892.5: אין מדף"></div>
+      <div class="seg" style="left:50%;width:19.9%">מדף 63 ב'</div>
+      <div class="hole" style="left:69.9%;width:10.1%"></div>
+      <div class="seg" style="left:80%;width:20%">63 ב'</div>
+      <div class="mark" style="left:43%"></div>
+    </div>
+  </div>
+  <div class="row">
+    <div class="room">אולם ב'1 <span>KB1 · כאן הטבלה מציבה את 892.4</span></div>
+    <div class="track">
+      <div class="seg" style="left:40.5%;width:7.5%">23–27</div>
+      <div class="mark" style="left:43%"></div>
+    </div>
+  </div>
+  <div class="ticks"><div></div>
+    <div class="tk"><b style="left:0%">892.0</b><b style="left:20%">892.2</b><b style="left:40%">892.4</b><b style="left:60%">892.6</b><b style="left:80%">892.8</b><b style="left:99%">893.0</b></div>
+  </div>
+  <div class="key">
+    <span><i style="background:var(--shelf)"></i>טווח שיש לו מדף בטבלה</span>
+    <span><i style="border:2px dashed var(--gap)"></i>אין מדף לטווח הזה</span>
+    <span><i style="background:var(--gap);width:4px"></i>הספר: <span class="num">892.43</span></span>
+  </div>
+</div>
+<p class="small">התרשים מראה את קטע הציר <span class="num">892.0</span>–<span class="num">893.0</span> מתוך טבלת המדפים החיה, כפי שנבדקה ב־21 בדצמבר 2026.</p>
+</div>
+</section>
+
+<section class="band">
+<div class="in">
+<h2>מה רואים בפרימו: ארבעה עותקים, ורק לשניים הייתה אמורה להיות מפה</h2>
+<p>לרשומה "אהבה" (איתן, מעין) יש עותקים בשתי ספריות. המפה מכסה רק את אולמות הקריאה בספרייה המרכזית.</p>
+<div class="copies">
+  <div class="copy"><div><div class="what">ספריית מדעי החברה, ניהול וחינוך · מדף ספרי קריאה</div><div class="small">ספרייה אחרת. המפה לא מכסה אותה.</div></div><span class="tag">אין מפה, כצפוי</span></div>
+  <div class="copy"><div><div class="what">הספרייה המרכזית · מדף סגור (CM) · <span class="num">892.43</span> אית</div><div class="small">מדף סגור אינו במפה, בכוונה: הקורא מזמין את הספר ולא הולך אליו.</div></div><span class="tag">אין מפה, כצפוי</span></div>
+  <div class="copy"><div><div class="what">הספרייה המרכזית · אולם קריאה ב'2 (KB2) · <span class="num">892.43</span> אית · שני עותקים</div><div class="small">פרימו מציג את המיקום, אבל כפתור מפת המדף חסר. אלה העותקים שעליהם התלונה.</div></div><span class="tag no">אמורה להיות מפה, ואין</span></div>
+</div>
+</div>
+</section>
+
+<section class="band" style="padding-top:0">
+<div class="in">
+<h2>איך כפתור המפה מחליט אם להופיע</h2>
+<p>לכל עותק, המפה בפרימו עושה ארבעה צעדים. אם אחד מהם לא מצליח, הכפתור פשוט לא מוצג. כך לא מראים לקורא מדף שגוי.</p>
+<ol class="steps">
+  <li><b>קוד המיקום</b>היא קוראת את קוד המיקום שפרימו מציג לעותק. כאן: KB2.</li>
+  <li><b>האולם</b>היא מתרגמת את הקוד לאולם: KB2 הוא "אולם קריאה ב'2, קומה שנייה".</li>
+  <li><b>חיפוש בטבלה</b>היא מחפשת בטבלת המדפים שורה <u>של אותו אולם</u> שהטווח שלה כולל את <span class="num">892.43</span>.</li>
+  <li><b>התוצאה</b>נמצאה שורה: מופיע כפתור שמראה את המדף. לא נמצאה: אין כפתור. כאן לא נמצאה.</li>
+</ol>
+</div>
+</section>
+
+<section class="band" style="padding-top:0">
+<div class="in">
+<h2>מה כתוב בטבלת המדפים</h2>
+<p><b>באולם ב'2</b>, מדף 63 ב' רשום לשלושה טווחים: <span class="num">891.783</span>–<span class="num">892.3</span>, אחר כך <span class="num">892.5</span>–<span class="num">892.699</span>, ואחר כך <span class="num">892.8</span>–<span class="num">894.351</span>. הטווח <span class="num">892.4</span> (ספרות עברית, שם נמצא <span class="num">892.43</span>) מדולג. זה נראה מכוון.</p>
+<p><b>באולם ב'1</b>, מדפים 23 עד 27 מכסים <span class="num">892.405</span>–<span class="num">892.48</span>, ו־<span class="num">892.43</span> נמצא במדפים 26–27. אילו העותקים היו רשומים באלמה באולם ב'1, הכפתור היה מופיע ומראה את המדף הזה.</p>
+</div>
+</section>
+
+<section class="band" style="padding-top:0">
+<div class="in">
+<h2>שתי אפשרויות, ורק בדיקה במדף תכריע ביניהן</h2>
+<div class="two">
+  <div class="opt">
+    <h3>העותקים עומדים באולם ב'1</h3>
+    <p>המיקום באלמה שגוי. מתקנים באלמה את מיקום שני העותקים מ־KB2 ל־KB1. הכפתור יופיע מעצמו, בלי שום שינוי במערכת המפות.</p>
+    <p class="who">מי מתקן: ספרן עם הרשאה לעדכון מיקומים באלמה.</p>
+  </div>
+  <div class="opt">
+    <h3>העותקים באמת עומדים באולם ב'2</h3>
+    <p>חסרה שורה בטבלת המדפים: באולם ב'2 יש ספרות עברית שהמפה לא יודעת עליה. מוסיפים בכלי ניהול המפות שורה לטווח <span class="num">892.4</span> באולם ב'2, על המדף שבו הספרים עומדים.</p>
+    <p class="who">מי מתקן: מי שעורך את טבלת המדפים בכלי ניהול המפות.</p>
+  </div>
+</div>
+</div>
+</section>
+
+<section class="band check">
+<div class="in">
+<h2>מה בודקים במדף</h2>
+<ol>
+  <li>באולם ב'1, מדפים 26–27: האם עומדים שם עותקים של <span class="num">892.43</span> אית ("אהבה")?</li>
+  <li>באולם ב'2, ליד מדף 63 ב': האם יש שם ספרים במספרי מיון <span class="num">892.4</span>?</li>
+  <li>אם התשובה היא אולם ב'1, ייתכן שגם עותקים אחרים רשומים באלמה באולם ב'2 בטעות. אפשר לספור באלמה כמה עותקים באולם ב'2 נושאים מספרי מיון <span class="num">892.4</span>, ולתקן אותם יחד.</li>
+</ol>
+<p class="small">הנתונים נבדקו מול אלמה (קריאה בלבד) ומול טבלת המדפים החיה של המפה, ב־21 בדצמבר 2026.</p>
+</div>
+</section>
+
+</body>
+</html>

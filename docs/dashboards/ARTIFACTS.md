@@ -1,1 +1,2 @@
 - 2026-12-08 · new-library-guide.html · https://claude.ai/artifact/RrsUcqxBu5MtELv6MMKDQt · onboarding guide for a new library (source: docs/onboarding/NEW-LIBRARY-GUIDE.md; approved by the owner 2026-12-16)
+- 2026-12-21 · 892-43-missing-map-he.html · https://claude.ai/artifact/N1X8y6Pm6q27TNqgNthK1e · Hebrew explainer for staff: why a book (892.43) has a location in Primo but no shelf-map button
