@@ -3,15 +3,16 @@ import i18n from '../i18n.js?v=5';
 import { validateRow, VALIDATION_ERRORS, VALIDATION_WARNINGS, parseRangeBoundary } from '../services/data-model.js';
 import { preloadAllFloors } from '../services/svg-parser.js';
 import { showEditLocationDialog, setCollections } from './edit-location-dialog.js?v=7';
-import { getAuthHeaders } from '../app.js?v=24';
+import { getAuthHeaders } from '../app.js?v=25';
 import logger from '../services/logger.js?v=1';
 import { buildReportWorkbookModel, writeWorkbook, reportFilename } from './errors-dashboard/report-export.js';
 import { buildOverlapClusters } from './errors-dashboard/overlap-clusters.js';
 import { showToast } from './toast.js?v=5';
+import { environment } from '../environment.js?v=1';
 
 // CloudFront URL for fetching CSV data
-const CLOUDFRONT_URL = 'https://d3h8i7y9p8lyw7.cloudfront.net';
-const API_ENDPOINT = 'https://tt3xt4tr09.execute-api.us-east-1.amazonaws.com/prod';
+const CLOUDFRONT_URL = environment.publicUrl;
+const API_ENDPOINT = environment.apiEndpoint;
 
 // Fallback translations
 const FALLBACKS = {
