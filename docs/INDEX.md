@@ -24,6 +24,7 @@ test or agent doc references it.
 | `02-REQUIREMENTS.md` | Current | 2026-02-26 | Functional / non-functional requirements. |
 | `03-ARCHITECTURE.md` | Current | 2026-02-26 | Serverless architecture reference. |
 | `AWS-INFRASTRUCTURE.md` | Current | 2026-11-24 | CloudFront / S3 / CORS configuration. |
+| `sandbox/live-blueprint.md` | Draft | 2026-12-21 | Blueprint of the live Amazon setup, for building the practice copy (issue 289); completed from a read-only export. |
 | `EDITOR-UI-REQUIREMENTS.md` | Current | 2026-03-04 | Spec of record for the live Location Editor (v2.0). |
 | `catch-all-collections.md` | Current | 2026-12-17 | How librarians enter a collection that covers every call number (CP and similar), the decision from #12. |
 | `issue-format.md` | Pinned | 2026-12-16 | The work-ready issue format every new issue follows; `CLAUDE.md` points here. |
