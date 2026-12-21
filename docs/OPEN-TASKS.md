@@ -1,6 +1,6 @@
 # Open tasks
 
-Last updated: 2026-12-17 (after stage 0)
+Last updated: 2026-12-21 (stage 1 half done)
 
 The order below is the roadmap the owner approved on 2026-12-17 (#260, the suggested order of
 work). New ideas are placed into it, not started directly. Items marked *safe* carry
@@ -17,10 +17,10 @@ work). New ideas are placed into it, not started directly. Items marked *safe* c
 Stage 0 is done (2026-12-17).
 
 Stage 1, fix what can hurt the live map or its data
-3. #256 (Map Editor keeps showing the old map after publishing) — build
-4. #27 (load each admin code file under one address only) — build, after #256
-5. #241 (order call numbers of different lengths by size, all three copies) — build; then #242 (one ordering in the row check)
-6. #205 (refuse floor plans that contain scripts or links) — build
+Done and deployed 2026-12-21: #256 (Map Editor shows the new map after publishing), #27 (each
+admin code file loads once), #241 and #242 (call numbers ordered by size, one ordering in the row
+check), #277 (direct map upload is admin-only), #205 (floor plans checked for unsafe content on
+every route).
 7. #59 umbrella (removing a shelf keeps its entries recoverable): #233, then #234 and #235, then #236 (owner: AWS step) and #237
 8. #130 (map-upload helper fixes every floor) and #140 (it keeps every column when rewriting the table) — build
 9. #94 (preview versions saved by users whose name is an email address) — build
@@ -54,5 +54,9 @@ Safe, any time
 ## Other
 - Spreadsheet editing (recommendation in docs/superpowers/specs/, closed #198) — build small after #189, if the owner schedules it
 - Call number 30.158 in the live table may have lost a leading zero — a librarian to check
+- Complaint 2026-12-21: copies of a book with call number 892.43 are in reading room 2B in Alma,
+  but the shelf table has 892.4 only in reading room 2A, so no map button — a librarian to check
+  where the copies stand (fix Alma, or add a 2B row)
+- Practice copy (stage 2): agent suggests starting it right after #59 — owner to decide
 - #148 (running-app checks that need special data) — tracking only, when the chance comes
 - Security questions waiting for the owner, held outside this public list
