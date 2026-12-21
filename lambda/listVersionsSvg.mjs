@@ -2,7 +2,7 @@ import { S3Client, ListObjectsV2Command } from '@aws-sdk/client-s3';
 import { validateToken, createAuthResponse } from './auth-middleware.mjs';
 import { checkPermission } from './role-auth.mjs';
 
-import { requireCopy, bucket } from './shared/environment.mjs';
+import { notSetUpResponse, bucket } from './shared/environment.mjs';
 const PREFIX = 'versions/maps/';
 
 const s3Client = new S3Client({});
@@ -64,7 +64,9 @@ const parseVersionFilename = (key) => {
 };
 
 export const handler = async (event) => {
-  requireCopy(); // #283: refuse before anything when this copy is not fully set up
+  // #283: refuse readably, before anything, when this copy is not fully set up.
+  const notSetUp = notSetUpResponse();
+  if (notSetUp) return notSetUp;
   // Handle preflight OPTIONS request
   if (event.httpMethod === 'OPTIONS' || event.requestContext?.http?.method === 'OPTIONS') {
     return {

@@ -10,18 +10,26 @@
  * functions:
  *   primo-maps-sb-<name>  the practice copy
  *   primo-maps-<name>     the live app
- * where <name> is letters only (getCsv, putCsv...). Any other name, such as
- * primo-maps-sandbox-getCsv or primo-maps-SB-getCsv, or a copy whose values
- * are not all filled in, refuses to run. It never falls back to the live
+ * where <name> is exactly one of the real server functions (FUNCTIONS). Any
+ * other name, such as primo-maps-sandbox-getCsv or primo-maps-sbGetCsv, or a
+ * copy whose values are not all filled in, refuses to run. It never falls back to the live
  * values.
  *
  * Values are looked up when a function runs, not when this file loads.
  */
 
+/** The real server functions. A test keeps this list equal to the folder. */
+const FUNCTIONS = new Set([
+  'applyReconcileToStaging', 'clearStaging', 'createUser', 'deleteSvg', 'deleteUser',
+  'getCsv', 'getStagingStatus', 'getVersion', 'listSvg', 'listUsers',
+  'listVersionsCsv', 'listVersionsSvg', 'promoteStaging', 'putCsv', 'resetUserPassword',
+  'restoreVersion', 'updateUser', 'uploadStagingSvg', 'uploadSvg', 'validateStaging',
+]);
+
 const COPIES = [
   {
     name: 'sandbox',
-    pattern: /^primo-maps-sb-[A-Za-z]+$/,
+    prefix: 'primo-maps-sb-',
     // Filled in when the practice copy is built (#282, part 4).
     bucket: '',
     distributionId: '',
@@ -29,7 +37,7 @@ const COPIES = [
   },
   {
     name: 'live',
-    pattern: /^primo-maps-[A-Za-z]+$/,
+    prefix: 'primo-maps-',
     // An explicit COGNITO_USER_POOL_ID on a live function still wins, as before.
     poolOverride: true,
     bucket: 'tau-cenlib-primo-assets-hagay-3602',
@@ -45,7 +53,8 @@ function notSetUp(detail) {
 /** The copy this function belongs to; throws when it cannot tell. */
 export function currentCopy() {
   const fn = process.env.AWS_LAMBDA_FUNCTION_NAME || '';
-  const copy = COPIES.find((c) => c.pattern.test(fn));
+  // Exact names only: the prefix followed by one of the real function names.
+  const copy = COPIES.find((c) => fn.startsWith(c.prefix) && FUNCTIONS.has(fn.slice(c.prefix.length)));
   if (!copy) throw notSetUp(`unknown function name "${fn}"`);
   return copy;
 }
@@ -58,13 +67,29 @@ function setting(name) {
 }
 
 /**
- * Called first in every handler: refuses before any read or write unless this
- * copy has all its values, so a half-filled copy never fails halfway through.
+ * Called first in every handler, before any read or write. Returns null when
+ * this copy has all its values; otherwise a readable 500 reply with the CORS
+ * header (not a crash, which the browser would see as a network error), so a
+ * half-filled copy never fails halfway through.
  */
-export function requireCopy() {
-  setting('bucket');
-  setting('distributionId');
-  setting('userPoolId');
+export function notSetUpResponse() {
+  try {
+    setting('bucket');
+    setting('distributionId');
+    setting('userPoolId');
+    return null;
+  } catch (err) {
+    return {
+      statusCode: 500,
+      headers: {
+        'Content-Type': 'application/json',
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+        'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+      },
+      body: JSON.stringify({ success: false, error: err.message }),
+    };
+  }
 }
 
 /** The storage (S3) bucket of this copy. */
@@ -84,4 +109,4 @@ export function userPoolId() {
 }
 
 /** For tests only. */
-export const __test = { COPIES };
+export const __test = { COPIES, FUNCTIONS };

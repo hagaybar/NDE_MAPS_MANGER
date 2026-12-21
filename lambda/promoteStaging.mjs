@@ -9,7 +9,7 @@ import { validateBundle } from './shared/validateBundle.mjs';
 import { readMeta, releaseLock } from './shared/staging-meta.mjs';
 import { parseCsvContent } from './range-validation.mjs';
 
-import { requireCopy, bucket, distributionId } from './shared/environment.mjs';
+import { notSetUpResponse, bucket, distributionId } from './shared/environment.mjs';
 const s3 = new S3Client({ region: 'us-east-1' });
 const cloudfront = new CloudFrontClient({ region: 'us-east-1' });
 const MAX_VERSIONS = 20;
@@ -28,7 +28,9 @@ const CORS_HEADERS = {
 };
 
 export const handler = async (event) => {
-  requireCopy(); // #283: refuse before anything when this copy is not fully set up
+  // #283: refuse readably, before anything, when this copy is not fully set up.
+  const notSetUp = notSetUpResponse();
+  if (notSetUp) return notSetUp;
   if (event.httpMethod === 'OPTIONS') {
     return { statusCode: 200, headers: CORS_HEADERS, body: '' };
   }

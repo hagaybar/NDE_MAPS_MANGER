@@ -5,7 +5,7 @@ import { parseSvg } from './shared/svg-shelves.mjs';
 import { findSvgSafetyProblems } from './shared/svg-safety.mjs';
 import { acquireLock, recordFile } from './shared/staging-meta.mjs';
 
-import { requireCopy, bucket } from './shared/environment.mjs';
+import { notSetUpResponse, bucket } from './shared/environment.mjs';
 const s3 = new S3Client({ region: 'us-east-1' });
 
 const CORS_HEADERS = {
@@ -15,7 +15,9 @@ const CORS_HEADERS = {
 };
 
 export const handler = async (event) => {
-  requireCopy(); // #283: refuse before anything when this copy is not fully set up
+  // #283: refuse readably, before anything, when this copy is not fully set up.
+  const notSetUp = notSetUpResponse();
+  if (notSetUp) return notSetUp;
   if (event.httpMethod === 'OPTIONS') {
     return { statusCode: 200, headers: CORS_HEADERS, body: '' };
   }

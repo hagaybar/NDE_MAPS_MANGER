@@ -65,7 +65,9 @@ describe('the function name chooses the copy (#283)', () => {
     });
 
   // Code review of PR 287: only an exact live name is live.
-  test.each([['primo-maps-sandbox-getCsv'], ['primo-maps-SB-getCsv'], ['primo-maps-sb_putCsv'], ['primo-maps-sb-'], ['primo-maps-']])(
+  test.each([['primo-maps-sandbox-getCsv'], ['primo-maps-SB-getCsv'], ['primo-maps-sb_putCsv'], ['primo-maps-sb-'], ['primo-maps-'],
+    // Second review of PR 287: letters-only names that are not a real function.
+    ['primo-maps-sbGetCsv'], ['primo-maps-practicePutCsv'], ['primo-maps-test'], ['primo-maps-sb-practicePutCsv']])(
     'a near-miss name (%p) refuses to run, never live', (name) => {
       process.env.AWS_LAMBDA_FUNCTION_NAME = name;
       expect(() => env.bucket()).toThrow(/not set up/i);
@@ -92,6 +94,33 @@ describe('the function name chooses the copy (#283)', () => {
     delete process.env.AWS_LAMBDA_FUNCTION_NAME;
     expect(() => env.bucket()).toThrow(/not set up/i);
   });
+});
+
+describe('the list of real function names (second review of PR 287)', () => {
+  test('it names exactly the server functions in this folder', () => {
+    const handlers = readdirSync(lambdaDir)
+      .filter((f) => f.endsWith('.mjs') && readFileSync(join(lambdaDir, f), 'utf8').includes('export const handler'))
+      .map((f) => f.replace(/\.mjs$/, ''))
+      .sort();
+    expect([...env.__test.FUNCTIONS].sort()).toEqual(handlers);
+  });
+
+  test.each([['primo-maps-getCsv'], ['primo-maps-promoteStaging'], ['primo-maps-uploadSvg']])('%s is live', (name) => {
+    process.env.AWS_LAMBDA_FUNCTION_NAME = name;
+    expect(env.bucket()).toBe(LIVE_BUCKET);
+  });
+});
+
+describe('a copy that is not set up answers readably (second review of PR 287)', () => {
+  test.each([['validateStaging'], ['restoreVersion'], ['getStagingStatus'], ['listSvg']])(
+    '%s answers 500 with the CORS header and "not set up", instead of crashing', async (fn) => {
+      const { handler } = await import(`../${fn}.mjs`);
+      process.env.AWS_LAMBDA_FUNCTION_NAME = `primo-maps-sb-${fn}`;
+      const res = await handler({ httpMethod: 'GET', headers: { authorization: 'Bearer t' } });
+      expect(res.statusCode).toBe(500);
+      expect(res.headers['Access-Control-Allow-Origin']).toBe('*');
+      expect(JSON.parse(res.body).error).toMatch(/not set up/i);
+    });
 });
 
 describe('a real server function run as the copy (#283)', () => {

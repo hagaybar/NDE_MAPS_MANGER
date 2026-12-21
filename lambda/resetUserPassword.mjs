@@ -23,7 +23,7 @@ import {
 import { validateToken, createAuthResponse } from './auth-middleware.mjs';
 import { checkPermission } from './role-auth.mjs';
 
-import { requireCopy, userPoolId } from './shared/environment.mjs';
+import { notSetUpResponse, userPoolId } from './shared/environment.mjs';
 const cognito = new CognitoIdentityProviderClient({ region: process.env.AWS_REGION || 'us-east-1' });
 
 const CORS_HEADERS = {
@@ -80,7 +80,9 @@ const generateTemporaryPassword = () => {
  * @returns {Object} API Gateway response
  */
 export const handler = async (event) => {
-  requireCopy(); // #283: refuse before anything when this copy is not fully set up
+  // #283: refuse readably, before anything, when this copy is not fully set up.
+  const notSetUp = notSetUpResponse();
+  if (notSetUp) return notSetUp;
   // Handle CORS preflight
   if (event.httpMethod === 'OPTIONS' || event.requestContext?.http?.method === 'OPTIONS') {
     return {

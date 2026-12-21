@@ -6,7 +6,7 @@ import { parseCsvContent, validateEditsAgainstRange } from './range-validation.m
 import { fetchFloorSvgs } from './shared/fetch-floor-svgs.mjs';
 import { validateBundle } from './shared/validateBundle.mjs';
 
-import { requireCopy, bucket, distributionId } from './shared/environment.mjs';
+import { notSetUpResponse, bucket, distributionId } from './shared/environment.mjs';
 const s3 = new S3Client({ region: 'us-east-1' });
 const cloudfront = new CloudFrontClient({ region: 'us-east-1' });
 const MAX_VERSIONS = 20;
@@ -30,7 +30,9 @@ export function removeFullyBlankRows(csvContent) {
 }
 
 export const handler = async (event) => {
-  requireCopy(); // #283: refuse before anything when this copy is not fully set up
+  // #283: refuse readably, before anything, when this copy is not fully set up.
+  const notSetUp = notSetUpResponse();
+  if (notSetUp) return notSetUp;
   // Handle CORS preflight
   if (event.httpMethod === 'OPTIONS' || event.requestContext?.http?.method === 'OPTIONS') {
     return {
