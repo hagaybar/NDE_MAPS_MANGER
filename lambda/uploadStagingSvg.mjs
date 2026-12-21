@@ -5,8 +5,8 @@ import { parseSvg } from './shared/svg-shelves.mjs';
 import { findSvgSafetyProblems } from './shared/svg-safety.mjs';
 import { acquireLock, recordFile } from './shared/staging-meta.mjs';
 
+import { notSetUpResponse, bucket } from './shared/environment.mjs';
 const s3 = new S3Client({ region: 'us-east-1' });
-const BUCKET = 'tau-cenlib-primo-assets-hagay-3602';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -15,6 +15,9 @@ const CORS_HEADERS = {
 };
 
 export const handler = async (event) => {
+  // #283: refuse readably, before anything, when this copy is not fully set up.
+  const notSetUp = notSetUpResponse();
+  if (notSetUp) return notSetUp;
   if (event.httpMethod === 'OPTIONS') {
     return { statusCode: 200, headers: CORS_HEADERS, body: '' };
   }
@@ -81,7 +84,7 @@ export const handler = async (event) => {
   }
 
   // Acquire the lock
-  const lock = await acquireLock(BUCKET, user);
+  const lock = await acquireLock(bucket(), user);
   if (!lock.acquired) {
     return createAuthResponse(423, {
       error: `Staging in use by ${lock.heldBy}`,
@@ -92,12 +95,12 @@ export const handler = async (event) => {
   // Write the SVG to staging
   const key = `staging/maps/floor_${floor}.svg`;
   await s3.send(new PutObjectCommand({
-    Bucket: BUCKET,
+    Bucket: bucket(),
     Key: key,
     Body: svgString,
     ContentType: 'image/svg+xml',
   }));
-  await recordFile(BUCKET, `maps/floor_${floor}.svg`);
+  await recordFile(bucket(), `maps/floor_${floor}.svg`);
 
   return createAuthResponse(200, {
     ok: true,

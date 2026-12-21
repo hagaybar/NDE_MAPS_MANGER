@@ -21,10 +21,9 @@ import { parseCsvContent } from './range-validation.mjs';
 import { fetchFloorSvgs } from './shared/fetch-floor-svgs.mjs';
 import { validateBundle } from './shared/validateBundle.mjs';
 
+import { notSetUpResponse, bucket, distributionId } from './shared/environment.mjs';
 const s3 = new S3Client({ region: 'us-east-1' });
 const cloudfront = new CloudFrontClient({ region: 'us-east-1' });
-const BUCKET = 'tau-cenlib-primo-assets-hagay-3602';
-const DISTRIBUTION_ID = 'E5SR0E5GM5GSB';
 const MAX_VERSIONS = 20;
 
 // CORS headers
@@ -101,6 +100,9 @@ function summarizeOrphans(errors) {
 }
 
 export const handler = async (event) => {
+  // #283: refuse readably, before anything, when this copy is not fully set up.
+  const notSetUp = notSetUpResponse();
+  if (notSetUp) return notSetUp;
   try {
     // Handle OPTIONS preflight
     if (isOptionsRequest(event)) {
@@ -154,7 +156,7 @@ export const handler = async (event) => {
     let versionContent;
     try {
       const getVersionCommand = new GetObjectCommand({
-        Bucket: BUCKET,
+        Bucket: bucket(),
         Key: versionKey
       });
       const versionResponse = await s3.send(getVersionCommand);
@@ -195,7 +197,7 @@ export const handler = async (event) => {
     // effective in production.
     const hasShelfRefs = csvRowsForValidation.some((r) => r.svgCode !== '');
     const validation = hasShelfRefs
-      ? validateBundle(csvRowsForValidation, await fetchFloorSvgs(BUCKET))
+      ? validateBundle(csvRowsForValidation, await fetchFloorSvgs(bucket()))
       : { ok: true, errors: [] };
 
     if (!validation.ok && !overrideRequested) {
@@ -244,7 +246,7 @@ export const handler = async (event) => {
     let backupCreated = null;
     try {
       const getCurrentCommand = new GetObjectCommand({
-        Bucket: BUCKET,
+        Bucket: bucket(),
         Key: 'data/mapping.csv'
       });
       const currentResponse = await s3.send(getCurrentCommand);
@@ -252,7 +254,7 @@ export const handler = async (event) => {
 
       // Save backup
       const saveBackupCommand = new PutObjectCommand({
-        Bucket: BUCKET,
+        Bucket: bucket(),
         Key: backupKey,
         Body: currentContent,
         ContentType: 'text/csv; charset=utf-8'
@@ -271,7 +273,7 @@ export const handler = async (event) => {
 
     // Step 3: Write version content to data/mapping.csv
     const putCommand = new PutObjectCommand({
-      Bucket: BUCKET,
+      Bucket: bucket(),
       Key: 'data/mapping.csv',
       Body: versionContent,
       ContentType: 'text/csv; charset=utf-8'
@@ -281,7 +283,7 @@ export const handler = async (event) => {
 
     // Step 4: Enforce retention policy - prune old versions (keep last MAX_VERSIONS)
     const listCommand = new ListObjectsV2Command({
-      Bucket: BUCKET,
+      Bucket: bucket(),
       Prefix: 'versions/data/mapping_'
     });
     const listResponse = await s3.send(listCommand);
@@ -297,7 +299,7 @@ export const handler = async (event) => {
 
       if (versionsToDelete.length > 0) {
         const deleteCommand = new DeleteObjectsCommand({
-          Bucket: BUCKET,
+          Bucket: bucket(),
           Delete: {
             Objects: versionsToDelete.map(obj => ({ Key: obj.Key })),
             Quiet: true
@@ -310,7 +312,7 @@ export const handler = async (event) => {
 
     // Step 5: Invalidate CloudFront cache
     const invalidationCommand = new CreateInvalidationCommand({
-      DistributionId: DISTRIBUTION_ID,
+      DistributionId: distributionId(),
       InvalidationBatch: {
         CallerReference: `restore-${Date.now()}`,
         Paths: {

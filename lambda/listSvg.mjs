@@ -2,7 +2,7 @@ import { S3Client, ListObjectsV2Command } from '@aws-sdk/client-s3';
 import { validateToken, createAuthResponse } from './auth-middleware.mjs';
 import { checkPermission } from './role-auth.mjs';
 
-const BUCKET = 'tau-cenlib-primo-assets-hagay-3602';
+import { notSetUpResponse, bucket } from './shared/environment.mjs';
 const PREFIX = 'maps/';
 
 const s3Client = new S3Client({});
@@ -14,6 +14,9 @@ const CORS_HEADERS = {
 };
 
 export const handler = async (event) => {
+  // #283: refuse readably, before anything, when this copy is not fully set up.
+  const notSetUp = notSetUpResponse();
+  if (notSetUp) return notSetUp;
   // Handle preflight OPTIONS request
   if (event.httpMethod === 'OPTIONS' || event.requestContext?.http?.method === 'OPTIONS') {
     return {
@@ -40,7 +43,7 @@ export const handler = async (event) => {
     }
 
     const command = new ListObjectsV2Command({
-      Bucket: BUCKET,
+      Bucket: bucket(),
       Prefix: PREFIX,
     });
 

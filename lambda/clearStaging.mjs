@@ -3,8 +3,8 @@ import { validateToken, createAuthResponse } from './auth-middleware.mjs';
 import { checkPermission } from './role-auth.mjs';
 import { readMeta, releaseLock } from './shared/staging-meta.mjs';
 
+import { notSetUpResponse, bucket } from './shared/environment.mjs';
 const s3 = new S3Client({ region: 'us-east-1' });
-const BUCKET = 'tau-cenlib-primo-assets-hagay-3602';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -13,6 +13,9 @@ const CORS_HEADERS = {
 };
 
 export const handler = async (event) => {
+  // #283: refuse readably, before anything, when this copy is not fully set up.
+  const notSetUp = notSetUpResponse();
+  if (notSetUp) return notSetUp;
   if (event.httpMethod === 'OPTIONS') {
     return { statusCode: 200, headers: CORS_HEADERS, body: '' };
   }
@@ -23,7 +26,7 @@ export const handler = async (event) => {
   if (!perm.allowed) return createAuthResponse(403, { error: 'Admin role required' }, CORS_HEADERS);
 
   const user = authResult.user.sub;
-  const meta = await readMeta(BUCKET);
+  const meta = await readMeta(bucket());
   if (!meta.locked) {
     return createAuthResponse(200, { ok: true, message: 'No active staging' }, CORS_HEADERS);
   }
@@ -32,9 +35,9 @@ export const handler = async (event) => {
   }
 
   for (const file of meta.files || []) {
-    await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: `staging/${file}` })).catch(() => {});
+    await s3.send(new DeleteObjectCommand({ Bucket: bucket(), Key: `staging/${file}` })).catch(() => {});
   }
-  await releaseLock(BUCKET);
+  await releaseLock(bucket());
 
   return createAuthResponse(200, { ok: true }, CORS_HEADERS);
 };
