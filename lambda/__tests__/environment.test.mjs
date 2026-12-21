@@ -12,7 +12,7 @@ import { readFileSync, readdirSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { mockClient } from 'aws-sdk-client-mock';
-import { S3Client, GetObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, GetObjectCommand, PutObjectCommand, CopyObjectCommand } from '@aws-sdk/client-s3';
 
 jest.unstable_mockModule('../auth-middleware.mjs', () => ({
   validateToken: jest.fn().mockResolvedValue({ isValid: true, user: { username: 'u', role: 'admin' } }),
@@ -64,6 +64,30 @@ describe('the function name chooses the copy (#283)', () => {
       expect(() => env.bucket()).toThrow(/not set up/i);
     });
 
+  // Code review of PR 287: only an exact live name is live.
+  test.each([['primo-maps-sandbox-getCsv'], ['primo-maps-SB-getCsv'], ['primo-maps-sb_putCsv'], ['primo-maps-sb-'], ['primo-maps-']])(
+    'a near-miss name (%p) refuses to run, never live', (name) => {
+      process.env.AWS_LAMBDA_FUNCTION_NAME = name;
+      expect(() => env.bucket()).toThrow(/not set up/i);
+    });
+
+  test('a copy function carrying the live login-pool setting still never gets the live pool', () => {
+    process.env.AWS_LAMBDA_FUNCTION_NAME = 'primo-maps-sb-createUser';
+    process.env.COGNITO_USER_POOL_ID = LIVE_POOL;
+    try {
+      let value;
+      try { value = env.userPoolId(); } catch { value = undefined; }
+      expect(value).not.toBe(LIVE_POOL);
+    } finally { delete process.env.COGNITO_USER_POOL_ID; }
+  });
+
+  test('a live function with an explicit login-pool setting still uses it, as before', () => {
+    process.env.AWS_LAMBDA_FUNCTION_NAME = 'primo-maps-listUsers';
+    process.env.COGNITO_USER_POOL_ID = 'us-east-1_explicit';
+    try { expect(env.userPoolId()).toBe('us-east-1_explicit'); }
+    finally { delete process.env.COGNITO_USER_POOL_ID; }
+  });
+
   test('no function name at all refuses to run', () => {
     delete process.env.AWS_LAMBDA_FUNCTION_NAME;
     expect(() => env.bucket()).toThrow(/not set up/i);
@@ -80,6 +104,28 @@ describe('a real server function run as the copy (#283)', () => {
     expect(res === null || res.statusCode >= 500).toBe(true);
     const liveReads = s3Mock.commandCalls(GetObjectCommand).filter((c) => c.args[0].input.Bucket === LIVE_BUCKET);
     expect(liveReads).toHaveLength(0);
+  });
+});
+
+describe('a copy with only some values filled in (code review of PR 287)', () => {
+  test('putCsv refuses before writing anything', async () => {
+    const sandbox = env.__test.COPIES.find((c) => c.name === 'sandbox');
+    const saved = { ...sandbox };
+    Object.assign(sandbox, { bucket: 'practice-bucket', distributionId: '', userPoolId: '' });
+    try {
+      const { handler } = await import('../putCsv.mjs');
+      process.env.AWS_LAMBDA_FUNCTION_NAME = 'primo-maps-sb-putCsv';
+      s3Mock.on(PutObjectCommand).resolves({});
+      s3Mock.on(CopyObjectCommand).resolves({});
+      s3Mock.on(GetObjectCommand).resolves({});
+      let res;
+      try {
+        res = await handler({ httpMethod: 'PUT', headers: { authorization: 'Bearer t' }, body: JSON.stringify({ csv: 'a,b\n1,2' }) });
+      } catch { res = null; }
+      expect(res === null || res.statusCode >= 500).toBe(true);
+      expect(s3Mock.commandCalls(PutObjectCommand)).toHaveLength(0);
+      expect(s3Mock.commandCalls(CopyObjectCommand)).toHaveLength(0);
+    } finally { Object.assign(sandbox, saved); }
   });
 });
 

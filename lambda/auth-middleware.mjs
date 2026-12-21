@@ -9,7 +9,8 @@ import { userPoolId } from './shared/environment.mjs';
 // Cognito configuration - can be overridden via environment or setConfig
 let cognitoConfig = {
   // Empty means: this copy's pool from the settings file, looked up per request (#283).
-  userPoolId: process.env.COGNITO_USER_POOL_ID || '',
+  // (it also applies the live-only COGNITO_USER_POOL_ID rule).
+  userPoolId: '',
   region: process.env.AWS_REGION || 'us-east-1',
   // App-client id used to verify the token's audience. Sourced from the Lambda
   // environment (the same value the public SPA config carries). When unset, the

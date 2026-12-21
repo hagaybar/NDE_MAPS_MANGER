@@ -3,7 +3,7 @@ import { CloudFrontClient, CreateInvalidationCommand } from '@aws-sdk/client-clo
 import { validateToken, createAuthResponse } from './auth-middleware.mjs';
 import { checkPermission } from './role-auth.mjs';
 
-import { bucket, distributionId } from './shared/environment.mjs';
+import { requireCopy, bucket, distributionId } from './shared/environment.mjs';
 const PREFIX = 'maps/';
 const VERSIONS_PREFIX = 'versions/maps/';
 
@@ -53,6 +53,7 @@ const invalidateCloudFront = async (path) => {
 };
 
 export const handler = async (event) => {
+  requireCopy(); // #283: refuse before anything when this copy is not fully set up
   // Handle preflight OPTIONS request
   if (event.httpMethod === 'OPTIONS' || event.requestContext?.http?.method === 'OPTIONS') {
     return {

@@ -3,7 +3,7 @@ import { validateToken, createAuthResponse } from './auth-middleware.mjs';
 import { checkPermission } from './role-auth.mjs';
 import { readMeta, releaseLock } from './shared/staging-meta.mjs';
 
-import { bucket } from './shared/environment.mjs';
+import { requireCopy, bucket } from './shared/environment.mjs';
 const s3 = new S3Client({ region: 'us-east-1' });
 
 const CORS_HEADERS = {
@@ -13,6 +13,7 @@ const CORS_HEADERS = {
 };
 
 export const handler = async (event) => {
+  requireCopy(); // #283: refuse before anything when this copy is not fully set up
   if (event.httpMethod === 'OPTIONS') {
     return { statusCode: 200, headers: CORS_HEADERS, body: '' };
   }

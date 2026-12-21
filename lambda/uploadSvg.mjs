@@ -4,7 +4,7 @@ import { validateToken, createAuthResponse } from './auth-middleware.mjs';
 import { checkPermission } from './role-auth.mjs';
 import { findSvgSafetyProblems } from './shared/svg-safety.mjs';
 
-import { bucket, distributionId } from './shared/environment.mjs';
+import { requireCopy, bucket, distributionId } from './shared/environment.mjs';
 const PREFIX = 'maps/';
 const VERSIONS_PREFIX = 'versions/maps/';
 const LIVE_FLOOR_PLAN = /^floor_[0-2]\.svg$/i;
@@ -55,6 +55,7 @@ const invalidateCloudFront = async (path) => {
 };
 
 export const handler = async (event) => {
+  requireCopy(); // #283: refuse before anything when this copy is not fully set up
   // Handle preflight OPTIONS request
   if (event.httpMethod === 'OPTIONS' || event.requestContext?.http?.method === 'OPTIONS') {
     return {

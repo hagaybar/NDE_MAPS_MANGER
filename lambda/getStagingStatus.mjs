@@ -3,7 +3,7 @@ import { checkPermission } from './role-auth.mjs';
 import { readMeta } from './shared/staging-meta.mjs';
 
 
-import { bucket } from './shared/environment.mjs';
+import { requireCopy, bucket } from './shared/environment.mjs';
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, OPTIONS',
@@ -11,6 +11,7 @@ const CORS_HEADERS = {
 };
 
 export const handler = async (event) => {
+  requireCopy(); // #283: refuse before anything when this copy is not fully set up
   if (event.httpMethod === 'OPTIONS') {
     return { statusCode: 200, headers: CORS_HEADERS, body: '' };
   }
