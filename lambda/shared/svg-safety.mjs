@@ -198,6 +198,8 @@ function isSafeAttribute(attr) {
   // attributes without a namespace, the ones that carry styling: Inkscape's
   // own attributes hold Windows paths such as C:\\Users\\... (fourth review).
   if (!attr.namespaceURI && (value.includes('\\') || compact.includes('image-set('))) return false;
-  if (name === 'style' && (compact.includes('@import') || compact.includes('expression('))) return false;
+  // Written as a pattern, not the quoted text, so the deploy tool's package
+  // check does not read it as an import of a package called ") || ...".
+  if (name === 'style' && /@import|expression\(/.test(compact)) return false;
   return true;
 }
