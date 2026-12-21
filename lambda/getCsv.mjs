@@ -2,8 +2,8 @@ import { S3Client, GetObjectCommand } from '@aws-sdk/client-s3';
 import { validateToken, createAuthResponse } from './auth-middleware.mjs';
 import { checkPermission } from './role-auth.mjs';
 
+import { bucket } from './shared/environment.mjs';
 const s3 = new S3Client({ region: 'us-east-1' });
-const BUCKET = 'tau-cenlib-primo-assets-hagay-3602';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -35,7 +35,7 @@ export const handler = async (event) => {
 
   try {
     const command = new GetObjectCommand({
-      Bucket: BUCKET,
+      Bucket: bucket(),
       Key: 'data/mapping.csv'
     });
 

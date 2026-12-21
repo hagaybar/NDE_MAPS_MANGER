@@ -8,8 +8,8 @@ import { CognitoIdentityProviderClient, ListUsersCommand } from '@aws-sdk/client
 import { validateToken, createAuthResponse } from './auth-middleware.mjs';
 import { checkPermission } from './role-auth.mjs';
 
+import { userPoolId } from './shared/environment.mjs';
 const cognito = new CognitoIdentityProviderClient({ region: process.env.AWS_REGION || 'us-east-1' });
-const USER_POOL_ID = process.env.COGNITO_USER_POOL_ID || 'us-east-1_g9q5cPhVg';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -129,7 +129,7 @@ export const handler = async (event) => {
 
     // Build ListUsersCommand input
     const commandInput = {
-      UserPoolId: USER_POOL_ID
+      UserPoolId: userPoolId()
     };
 
     // Add pagination token if provided

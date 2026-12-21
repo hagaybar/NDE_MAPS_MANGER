@@ -2,7 +2,7 @@ import { S3Client, ListObjectsV2Command } from '@aws-sdk/client-s3';
 import { validateToken, createAuthResponse } from './auth-middleware.mjs';
 import { checkPermission } from './role-auth.mjs';
 
-const BUCKET = 'tau-cenlib-primo-assets-hagay-3602';
+import { bucket } from './shared/environment.mjs';
 const PREFIX = 'maps/';
 
 const s3Client = new S3Client({});
@@ -40,7 +40,7 @@ export const handler = async (event) => {
     }
 
     const command = new ListObjectsV2Command({
-      Bucket: BUCKET,
+      Bucket: bucket(),
       Prefix: PREFIX,
     });
 

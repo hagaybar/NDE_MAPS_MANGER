@@ -3,8 +3,7 @@ import { CloudFrontClient, CreateInvalidationCommand } from '@aws-sdk/client-clo
 import { validateToken, createAuthResponse } from './auth-middleware.mjs';
 import { checkPermission } from './role-auth.mjs';
 
-const BUCKET = 'tau-cenlib-primo-assets-hagay-3602';
-const CF_DIST_ID = 'E5SR0E5GM5GSB';
+import { bucket, distributionId } from './shared/environment.mjs';
 const PREFIX = 'maps/';
 const VERSIONS_PREFIX = 'versions/maps/';
 
@@ -24,7 +23,7 @@ const generateTimestamp = () => {
 
 const fileExists = async (key) => {
   try {
-    await s3Client.send(new HeadObjectCommand({ Bucket: BUCKET, Key: key }));
+    await s3Client.send(new HeadObjectCommand({ Bucket: bucket(), Key: key }));
     return true;
   } catch (error) {
     if (error.name === 'NotFound' || error.$metadata?.httpStatusCode === 404) {
@@ -35,13 +34,13 @@ const fileExists = async (key) => {
 };
 
 const getFileContent = async (key) => {
-  const response = await s3Client.send(new GetObjectCommand({ Bucket: BUCKET, Key: key }));
+  const response = await s3Client.send(new GetObjectCommand({ Bucket: bucket(), Key: key }));
   return await response.Body.transformToString();
 };
 
 const invalidateCloudFront = async (path) => {
   const command = new CreateInvalidationCommand({
-    DistributionId: CF_DIST_ID,
+    DistributionId: distributionId(),
     InvalidationBatch: {
       CallerReference: `invalidation-${Date.now()}`,
       Paths: {
@@ -140,7 +139,7 @@ export const handler = async (event) => {
     const backupKey = `${VERSIONS_PREFIX}${basename}_${timestamp}_${username}_deleted.svg`;
 
     await s3Client.send(new PutObjectCommand({
-      Bucket: BUCKET,
+      Bucket: bucket(),
       Key: backupKey,
       Body: existingContent,
       ContentType: 'image/svg+xml',
@@ -148,7 +147,7 @@ export const handler = async (event) => {
 
     // Delete the file
     await s3Client.send(new DeleteObjectCommand({
-      Bucket: BUCKET,
+      Bucket: bucket(),
       Key: fileKey,
     }));
 

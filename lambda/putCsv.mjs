@@ -6,10 +6,9 @@ import { parseCsvContent, validateEditsAgainstRange } from './range-validation.m
 import { fetchFloorSvgs } from './shared/fetch-floor-svgs.mjs';
 import { validateBundle } from './shared/validateBundle.mjs';
 
+import { bucket, distributionId } from './shared/environment.mjs';
 const s3 = new S3Client({ region: 'us-east-1' });
 const cloudfront = new CloudFrontClient({ region: 'us-east-1' });
-const BUCKET = 'tau-cenlib-primo-assets-hagay-3602';
-const DISTRIBUTION_ID = 'E5SR0E5GM5GSB';
 const MAX_VERSIONS = 20;
 
 const CORS_HEADERS = {
@@ -82,7 +81,7 @@ export const handler = async (event) => {
     let currentContent = null;
     try {
       const getCurrentCommand = new GetObjectCommand({
-        Bucket: BUCKET,
+        Bucket: bucket(),
         Key: 'data/mapping.csv'
       });
       const currentResponse = await s3.send(getCurrentCommand);
@@ -90,7 +89,7 @@ export const handler = async (event) => {
 
       // Save current version
       const saveVersionCommand = new PutObjectCommand({
-        Bucket: BUCKET,
+        Bucket: bucket(),
         Key: versionKey,
         Body: currentContent,
         ContentType: 'text/csv; charset=utf-8'
@@ -145,7 +144,7 @@ export const handler = async (event) => {
     // Fetch the current SVG shelf sets and verify the new CSV is consistent.
     // Gate enforcement behind BUNDLE_INVARIANT_ENABLED so we can run in
     // log-only mode during the telemetry/cleanup migration stages.
-    const svgShelfIdsByFloor = await fetchFloorSvgs(BUCKET);
+    const svgShelfIdsByFloor = await fetchFloorSvgs(bucket());
     const parsedRows = parseCsvContent(csvContent).rows;
     const csvRowsForValidation = parsedRows.map((row, idx) => ({
       rowIndex: idx,
@@ -178,7 +177,7 @@ export const handler = async (event) => {
 
     // Step 2: Write new content to data/mapping.csv
     const putCommand = new PutObjectCommand({
-      Bucket: BUCKET,
+      Bucket: bucket(),
       Key: 'data/mapping.csv',
       Body: csvContent,
       ContentType: 'text/csv; charset=utf-8'
@@ -188,7 +187,7 @@ export const handler = async (event) => {
 
     // Step 3: List versions and prune old ones (keep last MAX_VERSIONS)
     const listCommand = new ListObjectsV2Command({
-      Bucket: BUCKET,
+      Bucket: bucket(),
       Prefix: 'versions/data/mapping_'
     });
     const listResponse = await s3.send(listCommand);
@@ -204,7 +203,7 @@ export const handler = async (event) => {
 
       if (versionsToDelete.length > 0) {
         const deleteCommand = new DeleteObjectsCommand({
-          Bucket: BUCKET,
+          Bucket: bucket(),
           Delete: {
             Objects: versionsToDelete.map(obj => ({ Key: obj.Key })),
             Quiet: true
@@ -217,7 +216,7 @@ export const handler = async (event) => {
 
     // Step 4: Invalidate CloudFront cache
     const invalidationCommand = new CreateInvalidationCommand({
-      DistributionId: DISTRIBUTION_ID,
+      DistributionId: distributionId(),
       InvalidationBatch: {
         CallerReference: `mapping-csv-${Date.now()}`,
         Paths: {

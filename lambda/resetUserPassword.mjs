@@ -23,8 +23,8 @@ import {
 import { validateToken, createAuthResponse } from './auth-middleware.mjs';
 import { checkPermission } from './role-auth.mjs';
 
+import { userPoolId } from './shared/environment.mjs';
 const cognito = new CognitoIdentityProviderClient({ region: process.env.AWS_REGION || 'us-east-1' });
-const USER_POOL_ID = process.env.COGNITO_USER_POOL_ID || 'us-east-1_g9q5cPhVg';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -122,7 +122,7 @@ export const handler = async (event) => {
     // FORCE_CHANGE_PASSWORD status so the user must choose a new password at next
     // sign-in. No email is sent by this command; the admin relays the password.
     const setPasswordCommand = new AdminSetUserPasswordCommand({
-      UserPoolId: USER_POOL_ID,
+      UserPoolId: userPoolId(),
       Username: username,
       Password: temporaryPassword,
       Permanent: false

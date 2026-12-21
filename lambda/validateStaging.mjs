@@ -6,8 +6,8 @@ import { validateBundle } from './shared/validateBundle.mjs';
 import { readMeta, recordValidation } from './shared/staging-meta.mjs';
 import { parseCsvContent } from './range-validation.mjs';
 
+import { bucket } from './shared/environment.mjs';
 const s3 = new S3Client({ region: 'us-east-1' });
-const BUCKET = 'tau-cenlib-primo-assets-hagay-3602';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -37,7 +37,7 @@ async function validate(event) {
   const perm = checkPermission(authResult.user, 'delete');
   if (!perm.allowed) return createAuthResponse(403, { error: 'Admin role required' }, CORS_HEADERS);
 
-  const meta = await readMeta(BUCKET);
+  const meta = await readMeta(bucket());
   if (!meta.locked) {
     return createAuthResponse(409, { error: 'No staging area is currently active' }, CORS_HEADERS);
   }
@@ -132,7 +132,7 @@ async function validate(event) {
   }
 
   const summary = { addedShelves, removedRefs, newlyAddedShelves, removedShelves, unmappedShelves, renames };
-  await recordValidation(BUCKET, { ok: result.ok, errors: result.errors, summary });
+  await recordValidation(bucket(), { ok: result.ok, errors: result.errors, summary });
 
   return createAuthResponse(200, {
     ok: result.ok,
@@ -236,7 +236,7 @@ function geomClose(a, b, tol) {
 }
 
 async function fetchObject(key) {
-  const resp = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: key }));
+  const resp = await s3.send(new GetObjectCommand({ Bucket: bucket(), Key: key }));
   return streamToString(resp.Body);
 }
 

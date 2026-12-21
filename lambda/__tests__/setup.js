@@ -6,6 +6,9 @@
 // Set test environment variables
 process.env.AWS_REGION = 'us-east-1';
 process.env.NODE_ENV = 'test';
+// #283: server functions choose their copy by their own name. Tests run as a
+// live-named function unless a test says otherwise.
+if (!process.env.AWS_LAMBDA_FUNCTION_NAME) process.env.AWS_LAMBDA_FUNCTION_NAME = 'primo-maps-test';
 
 // Note: In ESM mode with experimental VM modules, jest global methods
 // like setTimeout should be configured in jest.config.js instead

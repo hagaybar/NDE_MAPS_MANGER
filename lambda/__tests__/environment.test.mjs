@@ -1,0 +1,96 @@
+/**
+ * Issue #283 (part 1 of #282, the practice copy): every server function takes
+ * the storage bucket, cache id and login-pool id from one settings file,
+ * chosen by its own function name, and never falls back to the live values.
+ *
+ * Boundaries: the settings module's answer for a function name, a real handler
+ * (getCsv) run under a copy's name, and the source files themselves (no live
+ * value written anywhere else).
+ */
+import { jest } from '@jest/globals';
+import { readFileSync, readdirSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, join } from 'path';
+import { mockClient } from 'aws-sdk-client-mock';
+import { S3Client, GetObjectCommand } from '@aws-sdk/client-s3';
+
+jest.unstable_mockModule('../auth-middleware.mjs', () => ({
+  validateToken: jest.fn().mockResolvedValue({ isValid: true, user: { username: 'u', role: 'admin' } }),
+  createAuthResponse: jest.fn((statusCode, body) => ({ statusCode, body: JSON.stringify(body) })),
+}));
+
+const LIVE_BUCKET = 'tau-cenlib-primo-assets-hagay-3602';
+const LIVE_DISTRIBUTION = 'E5SR0E5GM5GSB';
+const LIVE_POOL = 'us-east-1_g9q5cPhVg';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const lambdaDir = join(here, '..');
+const s3Mock = mockClient(S3Client);
+
+let env;
+let savedName;
+beforeAll(async () => { env = await import('../shared/environment.mjs'); });
+beforeEach(() => { savedName = process.env.AWS_LAMBDA_FUNCTION_NAME; s3Mock.reset(); });
+afterEach(() => {
+  if (savedName === undefined) delete process.env.AWS_LAMBDA_FUNCTION_NAME;
+  else process.env.AWS_LAMBDA_FUNCTION_NAME = savedName;
+});
+
+describe('the function name chooses the copy (#283)', () => {
+  test('a live function name (primo-maps-…) gets the live values', () => {
+    process.env.AWS_LAMBDA_FUNCTION_NAME = 'primo-maps-getCsv';
+    expect(env.bucket()).toBe(LIVE_BUCKET);
+    expect(env.distributionId()).toBe(LIVE_DISTRIBUTION);
+    expect(env.userPoolId()).toBe(LIVE_POOL);
+  });
+
+  test('a copy name (primo-maps-sb-…) never gets the live values, although it also starts with primo-maps-', () => {
+    process.env.AWS_LAMBDA_FUNCTION_NAME = 'primo-maps-sb-getCsv';
+    for (const read of [env.bucket, env.distributionId, env.userPoolId]) {
+      let value;
+      try { value = read(); } catch { value = undefined; }
+      expect([LIVE_BUCKET, LIVE_DISTRIBUTION, LIVE_POOL]).not.toContain(value);
+    }
+  });
+
+  test('a copy name refuses to run while the copy has no values yet', () => {
+    process.env.AWS_LAMBDA_FUNCTION_NAME = 'primo-maps-sb-getCsv';
+    expect(() => env.bucket()).toThrow(/not set up/i);
+  });
+
+  test.each([['some-other-function'], ['primo-mapsgetCsv'], ['']])(
+    'an unknown function name (%p) refuses to run', (name) => {
+      process.env.AWS_LAMBDA_FUNCTION_NAME = name;
+      expect(() => env.bucket()).toThrow(/not set up/i);
+    });
+
+  test('no function name at all refuses to run', () => {
+    delete process.env.AWS_LAMBDA_FUNCTION_NAME;
+    expect(() => env.bucket()).toThrow(/not set up/i);
+  });
+});
+
+describe('a real server function run as the copy (#283)', () => {
+  test('getCsv under a copy name does not read the live storage', async () => {
+    const { handler } = await import('../getCsv.mjs');
+    process.env.AWS_LAMBDA_FUNCTION_NAME = 'primo-maps-sb-getCsv';
+    s3Mock.on(GetObjectCommand).resolves({});
+    let res;
+    try { res = await handler({ httpMethod: 'GET', headers: { authorization: 'Bearer t' } }); } catch { res = null; }
+    expect(res === null || res.statusCode >= 500).toBe(true);
+    const liveReads = s3Mock.commandCalls(GetObjectCommand).filter((c) => c.args[0].input.Bucket === LIVE_BUCKET);
+    expect(liveReads).toHaveLength(0);
+  });
+});
+
+describe('the live values are written only in the settings file (#283)', () => {
+  const files = [
+    ...readdirSync(lambdaDir).filter((f) => f.endsWith('.mjs')).map((f) => join(lambdaDir, f)),
+    ...readdirSync(join(lambdaDir, 'shared')).filter((f) => f.endsWith('.mjs')).map((f) => join(lambdaDir, 'shared', f)),
+  ].filter((f) => !f.endsWith(join('shared', 'environment.mjs')));
+
+  test.each([[LIVE_BUCKET], [LIVE_DISTRIBUTION], [LIVE_POOL]])('%s appears in no other server file', (value) => {
+    const offenders = files.filter((f) => readFileSync(f, 'utf8').includes(value)).map((f) => f.slice(lambdaDir.length + 1));
+    expect(offenders).toEqual([]);
+  });
+});
