@@ -12,12 +12,13 @@ import { showBatchActionBar, hideBatchActionBar, updateBatchCount } from './batc
 import { showFullTableView } from './full-table-view.js?v=5';
 import { initKeyboardShortcuts, registerDefaultShortcuts, cleanupKeyboardShortcuts } from '../services/keyboard-shortcuts.js?v=5';
 import { environment } from '../environment.js?v=1';
-import { getAuthHeaders, getCurrentUsername } from '../app.js?v=26';
+import { getAuthHeaders, getCurrentUsername, showToast } from '../app.js?v=26';
 
 // Module-level variables
 let csvData = [];
 let filteredData = [];
 let selectedRows = new Set();
+let lastSearch = null; // #291 review: re-shown after each save
 // Module-singleton guard for the localeChanged re-render listener (leak class
 // #133): initLocationEditor runs on every Location-tab visit, so an unguarded
 // anonymous listener accumulated one handler per visit.
@@ -404,22 +405,19 @@ function switchView(view) {
  * @param {Object} row - Restored row data
  */
 async function handleRestoredItem(row) {
-  // Add the row back to CSV data
-  const newIndex = csvData.length;
-  csvData.push({ ...row, _index: newIndex });
-
-  // Save to server
+  // #291 review: restores run one at a time (Restore All starts several), each
+  // adding to the table as last saved. A failed restore goes back to the trash.
+  const { _index, ...clean } = row;
   try {
-    await saveRowToServer(row, newIndex, true);
-
-    // Dispatch restore event
+    await commitTable(rows => [...rows, clean]);
+    rerunSearch();
     document.dispatchEvent(new CustomEvent('locationRestored', {
       detail: { row }
     }));
   } catch (error) {
     console.error('[LocationEditor] Failed to restore item:', error);
-    // Remove from local data on failure
-    csvData.pop();
+    addToTrash(clean, csvData.length, getCurrentUsername());
+    reportError(error);
   }
 }
 
@@ -458,37 +456,20 @@ async function handleAddLocation() {
     const result = await showEditLocationDialog({
       row: null, // null indicates new row
       allRows: csvData,
-      onSave: async (newRow, isNew) => {
-        await saveRowToServer(newRow, csvData.length, true);
+      onSave: async (newRow) => {
+        await commitTable(rows => [...rows, { ...newRow }]);
       }
     });
 
     if (result && result.success) {
-      // Add to local data
-      const newIndex = csvData.length;
-      csvData.push({ ...result.row, _index: newIndex });
-
-      // Dispatch add event
+      rerunSearch();
       document.dispatchEvent(new CustomEvent('locationAdded', {
-        detail: { row: result.row, index: newIndex }
+        detail: { row: result.row, index: csvData.length - 1 }
       }));
-
-      // Refresh current view if showing results
-      if (filteredData.length > 0) {
-        // Re-run search to include new item
-        const searchBox = document.getElementById('location-search-input');
-        if (searchBox && searchBox.value) {
-          handleSearch(new CustomEvent('locationSearch', {
-            detail: { query: searchBox.value, criteria: 'all' }
-          }));
-        }
-      }
     }
   } catch (error) {
     console.error('[LocationEditor] Add failed:', error);
-    document.dispatchEvent(new CustomEvent('locationError', {
-      detail: { message: error.message }
-    }));
+    reportError(error);
   }
 }
 
@@ -498,6 +479,7 @@ async function handleAddLocation() {
  */
 function handleSearch(event) {
   const { query, criteria } = event.detail;
+  lastSearch = { query, criteria };
 
   if (!query || query.trim() === '') {
     handleSearchClear();
@@ -541,6 +523,7 @@ function handleSearch(event) {
  * Handle search clear event
  */
 function handleSearchClear() {
+  lastSearch = null;
   filteredData = [];
   selectedRows.clear();
 
@@ -572,36 +555,23 @@ async function handleEditLocation(event) {
     const result = await showEditLocationDialog({
       row,
       allRows: csvData,
-      onSave: async (updatedRow, isNew) => {
-        await saveRowToServer(updatedRow, index, isNew);
+      onSave: async (updatedRow) => {
+        await commitTable(rows => {
+          rows[index] = { ...updatedRow };
+          return rows;
+        });
       }
     });
 
     if (result && result.success) {
-      // Update local data
-      csvData[index] = { ...result.row, _index: index };
-
-      // Re-render if currently showing filtered results
-      if (filteredData.length > 0) {
-        // Update the row in filtered data too
-        const filteredIndex = filteredData.findIndex(r => r._index === index);
-        if (filteredIndex >= 0) {
-          filteredData[filteredIndex] = csvData[index];
-        }
-        renderResults();
-      }
-
-      // Dispatch success event
+      rerunSearch();
       document.dispatchEvent(new CustomEvent('locationSaved', {
         detail: { index, row: result.row }
       }));
     }
   } catch (error) {
     console.error('[LocationEditor] Edit failed:', error);
-    // Show error notification
-    document.dispatchEvent(new CustomEvent('locationError', {
-      detail: { message: error.message }
-    }));
+    reportError(error);
   }
 }
 
@@ -616,54 +586,19 @@ async function handleDeleteLocation(event) {
     const result = await showDeleteLocationDialog({ row, index });
 
     if (result && result.confirmed) {
-      // Get current user for audit
-      const username = localStorage.getItem('username') || 'unknown';
+      // #291 review: the row leaves the table and goes to the trash only
+      // after the server accepts the save.
+      await commitTable(rows => rows.filter((_, i) => i !== index));
+      addToTrash(row, index, getCurrentUsername());
+      rerunSearch();
 
-      // Add to trash
-      addToTrash(row, index, username);
-
-      // Remove from csvData
-      csvData.splice(index, 1);
-
-      // Update indices for remaining rows
-      csvData.forEach((r, i) => {
-        r._index = i;
-      });
-
-      // Update filteredData
-      filteredData = filteredData.filter(r => r._index !== index);
-      filteredData.forEach((r) => {
-        // Find new index in csvData
-        const newIndex = csvData.findIndex(cr =>
-          cr.rangeStart === r.rangeStart &&
-          cr.rangeEnd === r.rangeEnd &&
-          cr.svgCode === r.svgCode
-        );
-        if (newIndex >= 0) {
-          r._index = newIndex;
-        }
-      });
-
-      // Save to server
-      await saveFullCsv();
-
-      // Re-render results
-      if (filteredData.length > 0) {
-        renderResults();
-      } else {
-        handleSearchClear();
-      }
-
-      // Dispatch delete event
       document.dispatchEvent(new CustomEvent('locationDeleted', {
         detail: { index, row }
       }));
     }
   } catch (error) {
     console.error('[LocationEditor] Delete failed:', error);
-    document.dispatchEvent(new CustomEvent('locationError', {
-      detail: { message: error.message }
-    }));
+    reportError(error);
   }
 }
 
@@ -681,23 +616,37 @@ function extractUniqueCollections() {
 }
 
 /**
- * Save the whole shelf table (after a delete or a batch change).
+ * #291 review: every save from the Location Editor goes through here, one at
+ * a time. The change is built on a copy of the table as last saved, sent, and
+ * adopted only when the server accepts it, so a refused save changes nothing
+ * and is never sent again by a later save.
+ * @param {Function} buildRows - gets a copy of the rows, returns the new rows
  */
-async function saveFullCsv() {
-  await putCsv(csvData);
+let saveQueue = Promise.resolve();
+function commitTable(buildRows) {
+  const run = saveQueue.then(async () => {
+    const next = buildRows(csvData.map(r => ({ ...r })));
+    await putCsv(next);
+    next.forEach((r, i) => { r._index = i; });
+    csvData = next;
+  });
+  saveQueue = run.catch(() => {});
+  return run;
 }
 
-/**
- * Save one added or edited row, by saving the whole table with it.
- */
-async function saveRowToServer(row, index, isNew) {
-  const updatedCsvData = [...csvData];
-  if (isNew) {
-    updatedCsvData.push(row);
-  } else {
-    updatedCsvData[index] = row;
+/** Show the current search again on the table as last saved. */
+function rerunSearch() {
+  if (lastSearch && lastSearch.query) {
+    handleSearch(new CustomEvent('locationSearch', { detail: lastSearch }));
   }
-  await putCsv(updatedCsvData);
+}
+
+/** Show a failed save to staff (the reason the server gave) and announce it. */
+function reportError(error) {
+  showToast(error.message, 'error');
+  document.dispatchEvent(new CustomEvent('locationError', {
+    detail: { message: error.message }
+  }));
 }
 
 /**
@@ -1074,29 +1023,14 @@ async function handleBatchEdit() {
       const changes = result.changes;
       const indicesToUpdate = result.indices || [...selectedRows];
 
-      indicesToUpdate.forEach(index => {
-        if (csvData[index]) {
-          // Apply each change
-          Object.keys(changes).forEach(field => {
-            csvData[index][field] = changes[field];
-          });
-        }
+      // #291 review: changes are kept only after the server accepts them.
+      await commitTable(rows => {
+        indicesToUpdate.forEach(index => {
+          if (rows[index]) Object.assign(rows[index], changes);
+        });
+        return rows;
       });
-
-      // Save to server
-      await saveFullCsv();
-
-      // Update filtered data
-      filteredData.forEach(row => {
-        if (selectedRows.has(row._index)) {
-          Object.keys(changes).forEach(field => {
-            row[field] = changes[field];
-          });
-        }
-      });
-
-      // Re-render results
-      renderResults();
+      rerunSearch();
 
       // Clear selection
       clearSelections();
@@ -1108,9 +1042,7 @@ async function handleBatchEdit() {
     }
   } catch (error) {
     console.error('[LocationEditor] Batch edit failed:', error);
-    document.dispatchEvent(new CustomEvent('locationError', {
-      detail: { message: error.message }
-    }));
+    reportError(error);
   }
 }
 
@@ -1133,53 +1065,18 @@ async function handleBatchDelete() {
   }
 
   try {
-    const username = localStorage.getItem('username') || 'unknown';
-    const indicesToDelete = [...selectedRows].sort((a, b) => b - a); // Sort descending to delete from end first
-
-    // Add each to trash and remove from data
-    indicesToDelete.forEach(index => {
-      const row = csvData[index];
-      if (row) {
-        addToTrash(row, index, username);
-      }
-    });
-
-    // Remove from csvData (from highest index to lowest to avoid index shifting issues)
-    indicesToDelete.forEach(index => {
-      csvData.splice(index, 1);
-    });
-
-    // Update indices for remaining rows
-    csvData.forEach((r, i) => {
-      r._index = i;
-    });
-
-    // Update filteredData
-    filteredData = filteredData.filter(r => !selectedRows.has(r._index));
-    filteredData.forEach(r => {
-      // Find new index in csvData
-      const newIndex = csvData.findIndex(cr =>
-        cr.rangeStart === r.rangeStart &&
-        cr.rangeEnd === r.rangeEnd &&
-        cr.svgCode === r.svgCode
-      );
-      if (newIndex >= 0) {
-        r._index = newIndex;
-      }
-    });
-
-    // Save to server
-    await saveFullCsv();
+    // #291 review: rows leave the table and go to the trash only after the
+    // server accepts the save.
+    const toDelete = new Set(selectedRows);
+    const removed = [...toDelete].map(index => [index, csvData[index]]).filter(([, r]) => r);
+    await commitTable(rows => rows.filter((_, i) => !toDelete.has(i)));
+    const username = getCurrentUsername();
+    removed.forEach(([index, row]) => addToTrash(row, index, username));
 
     // Clear selection
     clearSelections();
 
-    // Re-render results
-    if (filteredData.length > 0) {
-      renderResults();
-    } else {
-      handleSearchClear();
-    }
+    rerunSearch();
 
     // Dispatch delete event
     document.dispatchEvent(new CustomEvent('batchDeleteComplete', {
@@ -1188,9 +1085,7 @@ async function handleBatchDelete() {
 
   } catch (error) {
     console.error('[LocationEditor] Batch delete failed:', error);
-    document.dispatchEvent(new CustomEvent('locationError', {
-      detail: { message: error.message }
-    }));
+    reportError(error);
   }
 }
 
