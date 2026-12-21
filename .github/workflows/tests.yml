@@ -2,9 +2,9 @@ name: tests
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, sandbox-copy]
   push:
-    branches: [main]
+    branches: [main, sandbox-copy]
 
 permissions:
   contents: read
