@@ -183,6 +183,8 @@ class BuildCreatesTheCopy(unittest.TestCase):
         c = pool['create']
         self.assertEqual(json.loads(c['username-attributes']), ['email'])
         self.assertEqual(c['mfa-configuration'], 'OFF')
+        self.assertEqual(json.loads(c['username-configuration']), {'CaseSensitive': False},
+                         'an email signs in whatever its capitals (fixed for good when the pool is made)')
         pw = json.loads(c['policies'])['PasswordPolicy']
         self.assertEqual((pw['MinimumLength'], pw['RequireNumbers'], pw['TemporaryPasswordValidityDays']), (8, True, 7))
         self.assertTrue(json.loads(c['admin-create-user-config'])['AllowAdminCreateUserOnly'])

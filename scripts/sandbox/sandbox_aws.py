@@ -400,6 +400,8 @@ class Builder:
                     'MinimumLength': 8, 'RequireUppercase': False, 'RequireLowercase': False,
                     'RequireNumbers': True, 'RequireSymbols': False, 'TemporaryPasswordValidityDays': 7}},
                 'username-attributes': ['email'],
+                # Amazon's recommended setting; it cannot be changed once the pool exists.
+                'username-configuration': {'CaseSensitive': False},
                 'auto-verified-attributes': ['email'],
                 'mfa-configuration': 'OFF',
                 'admin-create-user-config': {

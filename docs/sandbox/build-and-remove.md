@@ -70,5 +70,7 @@ first run switches the cache off and a second run deletes it.
   machine needs `http://localhost:8080/` added later, if wanted.
 - The functions use the live app's Node version (20). If Amazon no longer accepts it for new
   functions, the script uses version 22 and says so. Live keeps running 20 until it is moved.
+- Sign-in emails ignore capital letters on the copy ("Owner@..." and "owner@..." are one account).
+  Amazon fixes this when the login pool is made; the export of live did not show live's setting.
 - Public reading of `data/` and `maps/` straight from storage is allowed as on live. The two
   settings about old-style per-file permissions stay blocked, since the bucket does not use them.
