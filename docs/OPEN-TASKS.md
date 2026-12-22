@@ -1,16 +1,17 @@
 # Open tasks
 
-Last updated: 2026-12-21 (stage 1 half done)
+Last updated: 2026-12-22 (stage 1 half done; the practice copy is being built first, owner 2026-12-21)
 
 The order below is the roadmap the owner approved on 2026-12-17 (#260, the suggested order of
 work). New ideas are placed into it, not started directly. Items marked *safe* carry
 `auto-build: safe` and may run any time, alongside every stage.
 
 ## PRs
-- none
+- #295 (scripts that build and remove the practice copy in Amazon; into branch sandbox-copy) — owner: merge, then run its practice mode in WSL
+- #293 (Location Editor saves again; into sandbox-copy) — paused by the owner: finish and check in the practice copy
 
 ## Work in progress
-- none
+- Branch `sandbox-copy` holds all practice-copy work until the owner merges it into main (owner rule, 2026-12-21)
 
 ## Next, in order
 
@@ -30,7 +31,7 @@ every route).
 9d. #270 (the staging lock is safe against two admins and frees itself) — owner: choose 1 or 7 days, then build
 
 Stage 2, the test copy of the app
-10. #224 (test copy of the app, decided): phase 1, move the built-in Amazon addresses into one settings place — needs its work-ready issue; phase 2, the owner builds the copy from a written guide
+10. #282 umbrella (the practice copy, started 2026-12-21 ahead of #59): done on sandbox-copy — one settings place for the server (#283) and for the staff app (#284), the written blueprint of the live setup (#289); next — the build script (#294, PR #295), then fill in the copy's addresses and deploy to it with a deploy-tool target for the copy, copy the data, a Primo sandbox add-on build, a first-day checklist
 11. #54 (after a deploy, check that logged-in routes really work) — build, once the test copy exists
 11a. #271 (the owner gets an email when the app keeps failing) — owner: choose where alerts go; the AWS part is the owner's
 
@@ -57,6 +58,7 @@ Safe, any time
 - Complaint 2026-12-21: copies of a book with call number 892.43 are in reading room 2B in Alma,
   but the shelf table has 892.4 only in reading room 2A, so no map button — a librarian to check
   where the copies stand (fix Alma, or add a 2B row)
-- Practice copy (stage 2): agent suggests starting it right after #59 — owner to decide
+- #291 (the Location Editor cannot save in live) — fix paused in PR #293, to finish in the practice copy
+- #292 (error replies from the server address lack the CORS header) — owner: the Amazon setting
 - #148 (running-app checks that need special data) — tracking only, when the chance comes
 - Security questions waiting for the owner, held outside this public list
