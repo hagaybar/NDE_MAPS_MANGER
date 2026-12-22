@@ -208,6 +208,14 @@ def account_arns(acct):
     }
 
 
+def one(items, what):
+    """The single copy-named match, or None. Amazon allows two with one name; that stops the build."""
+    if len(items) > 1:
+        raise StopError(f'more than one {what} in Amazon. This can happen when a reply from Amazon was lost '
+                        f'during an earlier run. Remove the extra one (remove-sandbox.sh), then build again.')
+    return items[0] if items else None
+
+
 def stale(piece, why):
     return StopError(f'{piece} already exists but {why}. A removal was probably left half done: '
                      f'run remove-sandbox.sh, delete {piece}, then build again. Nothing more was changed.')
@@ -241,8 +249,9 @@ class Builder:
         self.out('Practice mode: nothing will be created.' if aws.dry else 'Building the practice copy.')
         self.acct = aws.read('sts', 'get-caller-identity')['Account']
         self.find_bucket()
+        self.check_cache()   # read only: stop before anything is made if the cache is stale
+        self.make_bucket()   # Amazon makes a cache only for a bucket that exists
         self.cache()
-        self.make_bucket()
         self.logins()
         self.role()
         self.logs()
@@ -285,12 +294,25 @@ class Builder:
         else:
             self.have('rule for staging/')
 
+    def check_cache(self):
+        aws = self.aws
+        oacs = aws.read('cloudfront', 'list-origin-access-controls').get(
+            'OriginAccessControlList', {}).get('Items', []) or []
+        self.oac = one([o for o in oacs if o['Name'] == OAC_NAME], f'cache access setting named {OAC_NAME}')
+        dists = aws.read('cloudfront', 'list-distributions').get('DistributionList', {}).get('Items', []) or []
+        dist = one([d for d in dists if d.get('Comment') == DIST_COMMENT], f'cache named {DIST_COMMENT}')
+        if dist:
+            if not dist.get('Enabled', True):
+                raise stale(DIST_COMMENT, 'is switched off')
+            origins = [o.get('DomainName') for o in (dist.get('Origins') or {}).get('Items', []) or []]
+            if f'{self.bucket_name}.s3.{REGION}.amazonaws.com' not in origins:
+                raise stale(DIST_COMMENT, f'reads from another storage bucket, not {self.bucket_name}')
+        self.dist = dist
+
     def cache(self):
         aws = self.aws
         self.section('Cache and public address')
-        oacs = aws.read('cloudfront', 'list-origin-access-controls').get(
-            'OriginAccessControlList', {}).get('Items', []) or []
-        oac = next((o for o in oacs if o['Name'] == OAC_NAME), None)
+        oac = self.oac
         if oac:
             self.oac_id = oac['Id']
             self.have(OAC_NAME)
@@ -304,14 +326,8 @@ class Builder:
             self.new(OAC_NAME + ' (the cache signs every request to storage)')
         aws.ours.add(self.oac_id)
 
-        dists = aws.read('cloudfront', 'list-distributions').get('DistributionList', {}).get('Items', []) or []
-        dist = next((d for d in dists if d.get('Comment') == DIST_COMMENT), None)
+        dist = self.dist
         if dist:
-            if not dist.get('Enabled', True):
-                raise stale(DIST_COMMENT, 'is switched off')
-            origins = [o.get('DomainName') for o in (dist.get('Origins') or {}).get('Items', []) or []]
-            if f'{self.bucket_name}.s3.{REGION}.amazonaws.com' not in origins:
-                raise stale(DIST_COMMENT, f'reads from another storage bucket, not {self.bucket_name}')
             self.dist_id, self.dist_domain, self.dist_arn = dist['Id'], dist['DomainName'], dist['ARN']
             self.have(f'{DIST_COMMENT} ({self.dist_domain})')
         else:
@@ -359,7 +375,7 @@ class Builder:
         aws = self.aws
         self.section('Logins')
         pools = aws.read_all('cognito-idp', 'list-user-pools', {'max-results': 60}, 'UserPools', 'next-token', 'NextToken')
-        pool = next((p for p in pools if p['Name'] == POOL_NAME), None)
+        pool = one([p for p in pools if p['Name'] == POOL_NAME], f'login pool named {POOL_NAME}')
         pool_new = pool is None
         if pool:
             self.pool_id = pool['Id']
@@ -397,7 +413,7 @@ class Builder:
 
         clients = [] if pool_new else aws.read_all('cognito-idp', 'list-user-pool-clients', dict(p, **{'max-results': 60}),
                                                    'UserPoolClients', 'next-token', 'NextToken')
-        client = next((c for c in clients if c['ClientName'] == CLIENT_NAME), None)
+        client = one([c for c in clients if c['ClientName'] == CLIENT_NAME], f'login app named {CLIENT_NAME}')
         if client:
             self.client_id = client['ClientId']
             if self.dist_id != NEW:
@@ -566,7 +582,7 @@ class Builder:
         self.section('Server address')
         changed = False
         apis = aws.read_all('apigateway', 'get-rest-apis', {'limit': 500}, 'items', 'position', 'position')
-        api = next((a for a in apis if a['name'] == API_NAME), None)
+        api = one([a for a in apis if a['name'] == API_NAME], f'server address named {API_NAME}')
         if api:
             self.api_id = api['id']
             resources = aws.read_all('apigateway', 'get-resources',

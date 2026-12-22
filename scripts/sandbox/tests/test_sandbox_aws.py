@@ -392,6 +392,39 @@ class AmazonDetails(unittest.TestCase):
                          {'nodejs20.x'})
 
 
+class Duplicates(unittest.TestCase):
+    """Review round 2 of PR 295: Amazon allows two pools, server addresses or caches with one name."""
+
+    def check(self, add):
+        fake, _ = built()
+        add(fake)
+        fake.calls.clear()
+        code, out, _ = run(fake, 'build', '--admin-email', EMAIL)
+        self.assertEqual(code, 1, out)
+        self.assertIn('more than one', out)
+        self.assertEqual(fake.writes(), [])
+
+    def test_two_copy_login_pools_stop_the_build(self):
+        self.check(lambda f: f.pools.__setitem__('us-east-1_dup', {'name': 'primo-maps-sb-users', 'domain': None,
+                                                                    'clients': {}, 'users': {}}))
+
+    def test_two_copy_server_addresses_stop_the_build(self):
+        self.check(lambda f: f.apis.__setitem__('dupapi', {'name': 'primo-maps-sb-api', 'resources': {},
+                                                           'responses': {}, 'stages': set()}))
+
+    def test_two_copy_caches_stop_the_build(self):
+        self.check(lambda f: f.dists.__setitem__('EDUP', f._dist('EDUP', 'primo-maps-sb-cache')))
+
+    def test_two_copy_cache_access_settings_stop_the_build(self):
+        self.check(lambda f: f.oacs.__setitem__('EOACDUP', 'primo-maps-sb-oac'))
+
+    def test_two_copy_login_apps_stop_the_build(self):
+        def add(f):
+            pool = next(p for p in f.pools.values() if p['name'] == 'primo-maps-sb-users')
+            pool['clients']['dupclient'] = {'ClientName': 'primo-maps-sb-spa-client'}
+        self.check(add)
+
+
 class DryRun(unittest.TestCase):
     def test_dry_run_changes_nothing_and_lists_every_piece(self):
         fake = FakeAws(with_live=True)

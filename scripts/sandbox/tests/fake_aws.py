@@ -192,6 +192,9 @@ class FakeAws:
         if cfg['CallerReference'] in self.refs:
             raise Err('DistributionAlreadyExists')
         self.refs.add(cfg['CallerReference'])
+        for o in cfg['Origins']['Items']:
+            if o['DomainName'].split('.s3.')[0] not in self.buckets:
+                raise Err('InvalidArgument', 'The parameter Origin DomainName does not refer to a valid S3 bucket.')
         did = self.nid('ESB')
         self.dists[did] = self._dist(did, cfg['Comment'], cfg)
         d = self.dists[did]
