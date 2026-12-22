@@ -21,9 +21,10 @@ LIVE = {
 
 
 class Err(Exception):
-    def __init__(self, code):
+    def __init__(self, code, msg='pretend'):
         super().__init__(code)
         self.code = code
+        self.msg = msg
 
 
 def parse(args):
@@ -63,6 +64,9 @@ class FakeAws:
         self.logs = {}
         self.functions = {}
         self.apis = {}
+        self.page_size = 0          # >0: list-user-pools / get-rest-apis answer in pages
+        self.refuse_runtimes = set()  # runtimes create-function refuses
+        self.refs = set()           # cache CallerReferences ever used
         if with_live:
             self._add_live()
 
@@ -81,7 +85,7 @@ class FakeAws:
         try:
             res = handler(params)
         except Err as e:
-            return 254, '', f'\nAn error occurred ({e.code}) when calling the {op} operation: pretend\n'
+            return 254, '', f'\nAn error occurred ({e.code}) when calling the {op} operation: {e.msg}\n'
         return 0, ('' if res is None else json.dumps(res)), ''
 
     def writes(self):
@@ -179,11 +183,15 @@ class FakeAws:
         del self.oacs[p['id']]
 
     def cloudfront_list_distributions(self, p):
-        items = [{k: d[k] for k in ('Id', 'ARN', 'DomainName', 'Comment', 'Enabled', 'Status')} for d in self.dists.values()]
+        items = [dict({k: d[k] for k in ('Id', 'ARN', 'DomainName', 'Comment', 'Enabled', 'Status')},
+                      Origins=d['config'].get('Origins', {'Quantity': 0})) for d in self.dists.values()]
         return {'DistributionList': {'Items': items} if items else {'Quantity': 0}}
 
     def cloudfront_create_distribution(self, p):
         cfg = j(p['distribution-config'])
+        if cfg['CallerReference'] in self.refs:
+            raise Err('DistributionAlreadyExists')
+        self.refs.add(cfg['CallerReference'])
         did = self.nid('ESB')
         self.dists[did] = self._dist(did, cfg['Comment'], cfg)
         d = self.dists[did]
@@ -220,9 +228,18 @@ class FakeAws:
             raise Err('ResourceNotFoundException')
         return pool
 
+    def _page(self, items, token, key, tkey):
+        start = int(token or 0)
+        size = self.page_size or len(items) or 1
+        out = {key: items[start:start + size]}
+        if start + size < len(items):
+            out[tkey] = str(start + size)
+        return out
+
     def cognito_idp_list_user_pools(self, p):
         assert p['max-results']
-        return {'UserPools': [{'Id': k, 'Name': v['name']} for k, v in self.pools.items()]}
+        items = [{'Id': k, 'Name': v['name']} for k, v in self.pools.items()]
+        return self._page(items, p.get('next-token'), 'UserPools', 'NextToken')
 
     def cognito_idp_create_user_pool(self, p):
         pid = 'us-east-1_' + self.nid('SB')
@@ -248,7 +265,14 @@ class FakeAws:
 
     def cognito_idp_list_user_pool_clients(self, p):
         pool = self._pool(p)
-        return {'UserPoolClients': [{'ClientId': k, 'ClientName': v['ClientName']} for k, v in pool['clients'].items()]}
+        items = [{'ClientId': k, 'ClientName': v['ClientName']} for k, v in pool['clients'].items()]
+        return self._page(items, p.get('next-token'), 'UserPoolClients', 'NextToken')
+
+    def cognito_idp_describe_user_pool_client(self, p):
+        c = self._pool(p)['clients'][p['client-id']]
+        cr = c.get('create', {})
+        return {'UserPoolClient': {'ClientId': p['client-id'], 'ClientName': c['ClientName'],
+                                   'CallbackURLs': j(cr.get('callback-urls', '[]'))}}
 
     def cognito_idp_create_user_pool_client(self, p):
         pool = self._pool(p)
@@ -330,12 +354,17 @@ class FakeAws:
         f = self.functions.get(p['function-name'])
         if f is None:
             raise Err('ResourceNotFoundException')
-        return {'Configuration': {'FunctionName': p['function-name']}}
+        cfg = f['config']
+        env = j(cfg.get('environment', '{}')) or {}
+        return {'Configuration': {'FunctionName': p['function-name'], 'Environment': env}}
 
     def lambda_create_function(self, p):
         name = p['function-name']
         assert name not in self.functions
         assert p['zip-file'].startswith('fileb://')
+        if p['runtime'] in self.refuse_runtimes:
+            raise Err('InvalidParameterValueException', f'The runtime parameter of {p["runtime"]} is no longer '
+                      'supported for creating or updating AWS Lambda functions.')
         role = p['role'].rsplit('/', 1)[-1]
         assert role in self.roles, 'role must exist'
         self.functions[name] = {'config': p, 'policy': {}}
@@ -365,7 +394,8 @@ class FakeAws:
         return a
 
     def apigateway_get_rest_apis(self, p):
-        return {'items': [{'id': k, 'name': v['name']} for k, v in self.apis.items()]}
+        items = [{'id': k, 'name': v['name']} for k, v in self.apis.items()]
+        return self._page(items, p.get('position'), 'items', 'position')
 
     def apigateway_create_rest_api(self, p):
         aid = self.nid('sbapi')

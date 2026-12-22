@@ -288,6 +288,110 @@ class BuildIsSafeToRunAgain(unittest.TestCase):
         self.assertEqual(fake.writes(), [])
 
 
+class BuildAfterAPartialRemoval(unittest.TestCase):
+    """Review of PR 295: a piece that exists but points at old pieces must stop the build, not pass as built."""
+
+    def assert_stops(self, fake, words):
+        fake.calls.clear()
+        code, out, _ = run(fake, 'build', '--admin-email', EMAIL)
+        self.assertEqual(code, 1, out)
+        self.assertIn(words, out)
+        self.assertIn('remove', out.lower())
+        self.assertEqual(fake.writes(), [], 'stops before changing anything')
+
+    def test_a_switched_off_cache_stops_the_build(self):
+        fake, _ = built()
+        next(d for d in fake.dists.values() if d['Comment'] == 'primo-maps-sb-cache')['Enabled'] = False
+        self.assert_stops(fake, 'switched off')
+
+    def test_a_cache_pointing_at_another_bucket_stops_the_build(self):
+        fake, _ = built()
+        fake.buckets.pop('primo-maps-sb-assets-a1b2c3')
+        fake.buckets['primo-maps-sb-assets-ffffff'] = {'policy': None, 'lifecycle': None, 'pab': None, 'objects': 0}
+        self.assert_stops(fake, 'primo-maps-sb-cache')
+
+    def test_a_login_app_with_an_old_return_address_stops_the_build(self):
+        fake, _ = built()
+        pool = next(p for p in fake.pools.values() if p['name'] == 'primo-maps-sb-users')
+        next(iter(pool['clients'].values()))['create']['callback-urls'] = '["https://old.cloudfront.net/admin/index.html"]'
+        self.assert_stops(fake, 'primo-maps-sb-spa-client')
+
+    def test_a_role_rule_naming_old_pieces_stops_the_build(self):
+        fake, _ = built()
+        doc = fake.roles['primo-maps-sb-lambda-role']['policies']['primo-maps-sb-access']
+        doc['Statement'][1]['Resource'] = 'arn:aws:s3:::primo-maps-sb-assets-000000/*'
+        self.assert_stops(fake, 'primo-maps-sb-access')
+
+    def test_a_function_with_an_old_login_app_id_stops_the_build(self):
+        fake, _ = built()
+        cfg = fake.functions['primo-maps-sb-getCsv']['config']
+        cfg['environment'] = json.dumps({'Variables': {'COGNITO_CLIENT_ID': 'old-client'}})
+        self.assert_stops(fake, 'primo-maps-sb-getCsv')
+
+    def test_a_function_permission_for_an_old_server_address_stops_the_build(self):
+        fake, _ = built()
+        pol = fake.functions['primo-maps-sb-putCsv']['policy']
+        pol['primo-maps-sb-apigw']['SourceArn'] = 'arn:aws:execute-api:us-east-1:111122223333:oldapi/*/PUT/api/csv'
+        self.assert_stops(fake, 'primo-maps-sb-putCsv')
+
+    def test_storage_read_rules_naming_an_old_cache_stop_the_build(self):
+        fake, _ = built()
+        b = fake.buckets['primo-maps-sb-assets-a1b2c3']
+        b['policy'] = b['policy'].replace('distribution/ESB', 'distribution/EOLD')
+        self.assert_stops(fake, 'read rules')
+
+    def test_a_rebuilt_cache_gets_a_fresh_reference(self):
+        fake, _ = built()
+        did = next(k for k, d in fake.dists.items() if d['Comment'] == 'primo-maps-sb-cache')
+        oac = next(k for k, v in fake.oacs.items() if v == 'primo-maps-sb-oac')
+        del fake.dists[did], fake.oacs[oac]
+        fake.buckets['primo-maps-sb-assets-a1b2c3']['policy'] = None
+        fake.roles['primo-maps-sb-lambda-role']['policies'].clear()
+        pool_id = next(k for k, p in fake.pools.items() if p['name'] == 'primo-maps-sb-users')
+        del fake.pools[pool_id]
+        for f in [f for f in fake.functions if f.startswith('primo-maps-sb-')]:
+            del fake.functions[f]
+        code, out, _ = run(fake, 'build', '--admin-email', EMAIL)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(len([d for d in fake.dists.values() if d['Comment'] == 'primo-maps-sb-cache']), 1)
+
+
+class AmazonDetails(unittest.TestCase):
+    def test_pieces_on_a_later_page_of_results_are_found(self):
+        fake, _ = built()
+        for i in range(5):
+            fake.pools[f'us-east-1_other{i}'] = {'name': f'other-{i}', 'domain': None, 'clients': {}, 'users': {}}
+            fake.apis[f'other{i}'] = {'name': f'other-{i}', 'resources': {}, 'responses': {}, 'stages': set()}
+        # Put the copy's pool and server address last, then answer two at a time.
+        for d in (fake.pools, fake.apis):
+            for k in [k for k, v in d.items() if v['name'].startswith('primo-maps-sb-')]:
+                d[k] = d.pop(k)
+        fake.page_size = 2
+        fake.calls.clear()
+        code, out, _ = run(fake, 'build', '--admin-email', EMAIL)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(fake.writes(), [])
+        code, out, asked = run(fake, 'remove', '--dry-run')
+        self.assertIn('primo-maps-sb-users', out)
+        self.assertIn('primo-maps-sb-api', out)
+
+    def test_if_amazon_refuses_the_live_node_version_the_next_one_is_used(self):
+        fake = FakeAws()
+        fake.refuse_runtimes = {'nodejs20.x'}
+        code, out, _ = run(fake, 'build')
+        self.assertEqual(code, 0, out)
+        runtimes = {fake.functions['primo-maps-sb-' + n]['config']['runtime'] for n in sandbox_aws.FUNCTIONS}
+        self.assertEqual(runtimes, {'nodejs22.x'})
+        self.assertIn('nodejs22.x', out)
+        self.assertFalse([c for c in fake.calls if c[1] == 'create-function' and c[2]['runtime'] == 'nodejs20.x'][1:],
+                         'after the first refusal it does not keep asking for the old version')
+
+    def test_the_live_node_version_is_used_when_accepted(self):
+        fake, _ = built()
+        self.assertEqual({fake.functions['primo-maps-sb-' + n]['config']['runtime'] for n in sandbox_aws.FUNCTIONS},
+                         {'nodejs20.x'})
+
+
 class DryRun(unittest.TestCase):
     def test_dry_run_changes_nothing_and_lists_every_piece(self):
         fake = FakeAws(with_live=True)

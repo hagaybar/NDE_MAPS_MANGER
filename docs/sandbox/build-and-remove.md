@@ -35,6 +35,11 @@ worldwide. So practice mode shows a different ending than the real run makes.
 Safe to run again: it finds what is already built and adds only what is missing. If it stops
 halfway (a lost connection, an expired sign-in), run it again.
 
+If a piece already exists but points at something else, it stops and says which piece. This
+happens after a removal that was left half done, for example a cache still reading from a
+storage bucket that was deleted. Remove that piece, then build again. It never repairs a piece
+by changing it.
+
 ## The safety rules it enforces
 
 - It changes Amazon only through one checked path. A command must be aimed at something named
@@ -62,5 +67,7 @@ first run switches the cache off and a second run deletes it.
   CORS error.
 - The copy's login app returns only to the copy's own address. Signing in from a developer's
   machine needs `http://localhost:8080/` added later, if wanted.
+- The functions use the live app's Node version (20). If Amazon no longer accepts it for new
+  functions, the script uses version 22 and says so. Live keeps running 20 until it is moved.
 - Public reading of `data/` and `maps/` straight from storage is allowed as on live. The two
   settings about old-style per-file permissions stay blocked, since the bucket does not use them.

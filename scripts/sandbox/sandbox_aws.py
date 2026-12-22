@@ -31,6 +31,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.parse
 import zipfile
 
 REGION = 'us-east-1'
@@ -46,6 +47,9 @@ ROLE_POLICY = PREFIX + 'access'
 API_NAME = PREFIX + 'api'
 PERMISSION_ID = PREFIX + 'apigw'
 STAGE = 'prod'
+# The live functions' Node version first; the next one only if Amazon no longer
+# accepts the live one for new functions.
+RUNTIMES = ['nodejs20.x', 'nodejs22.x']
 LOG_DAYS = 30
 CACHE_POLICY = '658327ea-f89d-4fab-a63d-7e88639e58f6'    # Managed-CachingOptimized
 HEADERS_POLICY = '5cc3b908-e619-4b99-88e5-2cf7f45965bd'  # Managed-CORS-With-Preflight
@@ -159,6 +163,19 @@ class Aws:
     def read(self, svc, op, params=None):
         return self._run(svc, op, params or {})
 
+    def read_all(self, svc, op, params, key, token_in, token_out):
+        """Every page of a list (passing a page size turns off the aws command's own paging)."""
+        items, token = [], None
+        while True:
+            page = dict(params)
+            if token:
+                page[token_in] = token
+            res = self.read(svc, op, page)
+            items += res.get(key, []) or []
+            token = res.get(token_out)
+            if not token:
+                return items
+
     def read_or_none(self, svc, op, params, *missing_codes):
         try:
             return self.read(svc, op, params)
@@ -191,6 +208,11 @@ def account_arns(acct):
     }
 
 
+def stale(piece, why):
+    return StopError(f'{piece} already exists but {why}. A removal was probably left half done: '
+                     f'run remove-sandbox.sh, delete {piece}, then build again. Nothing more was changed.')
+
+
 class Builder:
     def __init__(self, aws, out, sleep, new_suffix, admin_email):
         self.aws = aws
@@ -199,6 +221,7 @@ class Builder:
         self.new_suffix = new_suffix
         self.admin_email = admin_email
         self.made = 0
+        self.runtime = 0  # index into RUNTIMES
 
     # ---- reporting ------------------------------------------------------
     def new(self, what):
@@ -217,8 +240,9 @@ class Builder:
         aws = self.aws
         self.out('Practice mode: nothing will be created.' if aws.dry else 'Building the practice copy.')
         self.acct = aws.read('sts', 'get-caller-identity')['Account']
-        self.bucket()
+        self.find_bucket()
         self.cache()
+        self.make_bucket()
         self.logins()
         self.role()
         self.logs()
@@ -227,9 +251,8 @@ class Builder:
         self.bucket_policy()
         self.summary()
 
-    def bucket(self):
+    def find_bucket(self):
         aws = self.aws
-        self.section('Storage')
         names = [b['Name'] for b in aws.read('s3api', 'list-buckets').get('Buckets', [])
                  if b['Name'].startswith(BUCKET_PREFIX)]
         if len(names) > 1:
@@ -237,14 +260,19 @@ class Builder:
                             'Remove the extra one first.')
         if names:
             self.bucket_name, self.bucket_new = names[0], False
-            aws.ours.add(self.bucket_name)
-            self.have(self.bucket_name)
         else:
             self.bucket_name, self.bucket_new = BUCKET_PREFIX + self.new_suffix(), True
-            aws.ours.add(self.bucket_name)
+        aws.ours.add(self.bucket_name)
+        self.suffix = self.bucket_name[len(BUCKET_PREFIX):]
+
+    def make_bucket(self):
+        aws = self.aws
+        self.section('Storage')
+        if not self.bucket_new:
+            self.have(self.bucket_name)
+        else:
             aws.write('s3api', 'create-bucket', self.bucket_name, {'bucket': self.bucket_name})
             self.new(self.bucket_name + ' (no CORS rule, versioning off, Amazon-managed encryption)')
-        self.suffix = self.bucket_name[len(BUCKET_PREFIX):]
         b = {'bucket': self.bucket_name}
         have = None if self.bucket_new else aws.read_or_none(
             's3api', 'get-bucket-lifecycle-configuration', b, 'NoSuchLifecycleConfiguration')
@@ -279,12 +307,17 @@ class Builder:
         dists = aws.read('cloudfront', 'list-distributions').get('DistributionList', {}).get('Items', []) or []
         dist = next((d for d in dists if d.get('Comment') == DIST_COMMENT), None)
         if dist:
+            if not dist.get('Enabled', True):
+                raise stale(DIST_COMMENT, 'is switched off')
+            origins = [o.get('DomainName') for o in (dist.get('Origins') or {}).get('Items', []) or []]
+            if f'{self.bucket_name}.s3.{REGION}.amazonaws.com' not in origins:
+                raise stale(DIST_COMMENT, f'reads from another storage bucket, not {self.bucket_name}')
             self.dist_id, self.dist_domain, self.dist_arn = dist['Id'], dist['DomainName'], dist['ARN']
             self.have(f'{DIST_COMMENT} ({self.dist_domain})')
         else:
             origin_id = PREFIX + 's3'
             config = {
-                'CallerReference': f'{PREFIX}{self.suffix}',
+                'CallerReference': f'{PREFIX}{self.suffix}-{secrets.token_hex(4)}',
                 'Comment': DIST_COMMENT,
                 'Enabled': True,
                 'PriceClass': 'PriceClass_All',
@@ -325,7 +358,7 @@ class Builder:
     def logins(self):
         aws = self.aws
         self.section('Logins')
-        pools = aws.read('cognito-idp', 'list-user-pools', {'max-results': 60}).get('UserPools', [])
+        pools = aws.read_all('cognito-idp', 'list-user-pools', {'max-results': 60}, 'UserPools', 'next-token', 'NextToken')
         pool = next((p for p in pools if p['Name'] == POOL_NAME), None)
         pool_new = pool is None
         if pool:
@@ -362,11 +395,15 @@ class Builder:
         self.pool_arn = f'arn:aws:cognito-idp:{REGION}:{self.acct}:userpool/{self.pool_id}'
         p = {'user-pool-id': self.pool_id}
 
-        clients = [] if pool_new else aws.read('cognito-idp', 'list-user-pool-clients',
-                                               dict(p, **{'max-results': 60})).get('UserPoolClients', [])
+        clients = [] if pool_new else aws.read_all('cognito-idp', 'list-user-pool-clients', dict(p, **{'max-results': 60}),
+                                                   'UserPoolClients', 'next-token', 'NextToken')
         client = next((c for c in clients if c['ClientName'] == CLIENT_NAME), None)
         if client:
             self.client_id = client['ClientId']
+            if self.dist_id != NEW:
+                got = aws.read('cognito-idp', 'describe-user-pool-client', dict(p, **{'client-id': self.client_id}))
+                if self.redirect not in (got['UserPoolClient'].get('CallbackURLs') or []):
+                    raise stale(CLIENT_NAME, f'returns to another address, not {self.redirect}')
             self.have(CLIENT_NAME)
         else:
             res = aws.write('cognito-idp', 'create-user-pool-client', CLIENT_NAME, dict(p, **{
@@ -429,6 +466,11 @@ class Builder:
         has = role and aws.read_or_none('iam', 'get-role-policy', dict(r, **{'policy-name': ROLE_POLICY}),
                                         'NoSuchEntity')
         if has:
+            doc = has['PolicyDocument']
+            text = urllib.parse.unquote(doc) if isinstance(doc, str) else json.dumps(doc)
+            for need in (f'arn:aws:s3:::{self.bucket_name}/*', self.dist_arn, self.pool_arn):
+                if NEW not in need and need not in text:
+                    raise stale(ROLE_POLICY, f'does not name {need}')
             self.have(f'{ROLE_POLICY} (what the role may touch)')
             return
         logs = account_arns(self.acct)['logs']
@@ -477,7 +519,11 @@ class Builder:
         with tempfile.TemporaryDirectory() as tmp:
             for name, (memory, timeout) in FUNCTIONS.items():
                 fn = PREFIX + name
-                if aws.read_or_none('lambda', 'get-function', {'function-name': fn}, 'ResourceNotFoundException'):
+                have = aws.read_or_none('lambda', 'get-function', {'function-name': fn}, 'ResourceNotFoundException')
+                if have:
+                    env = ((have.get('Configuration') or {}).get('Environment') or {}).get('Variables') or {}
+                    if self.client_id != NEW and env.get('COGNITO_CLIENT_ID') != self.client_id:
+                        raise stale(fn, 'holds another login app id')
                     continue
                 zpath = os.path.join(tmp, name + '.zip')
                 with zipfile.ZipFile(zpath, 'w') as z:
@@ -486,20 +532,32 @@ class Builder:
                 if name == 'putCsv':
                     env['BUNDLE_INVARIANT_ENABLED'] = 'true'
                 params = {
-                    'function-name': fn, 'runtime': 'nodejs20.x', 'architectures': ['x86_64'],
+                    'function-name': fn, 'runtime': RUNTIMES[self.runtime], 'architectures': ['x86_64'],
                     'role': self.role_arn, 'handler': name + '.handler',
                     'memory-size': memory, 'timeout': timeout,
                     'zip-file': 'fileb://' + zpath, 'environment': {'Variables': env}}
-                for attempt in range(7):  # a new role takes a few seconds to be usable
+                waits = 0
+                while True:
                     try:
                         aws.write('lambda', 'create-function', fn, params)
                         break
                     except AwsError as e:
-                        if e.code != 'InvalidParameterValueException' or attempt == 6:
-                            raise
-                        self.sleep(10)
+                        old = re.search(r'runtime parameter of \S+ is no longer supported', str(e), re.I)
+                        if old and self.runtime + 1 < len(RUNTIMES):
+                            self.runtime += 1
+                            params['runtime'] = RUNTIMES[self.runtime]
+                            self.out(f'  Amazon no longer accepts {RUNTIMES[self.runtime - 1]} for new functions: '
+                                     f'using {RUNTIMES[self.runtime]} (live still runs {RUNTIMES[0]})')
+                            continue
+                        # A new role takes a few seconds before functions may use it.
+                        if (not old and e.code == 'InvalidParameterValueException'
+                                and re.search(r'role', str(e), re.I) and waits < 6):
+                            waits += 1
+                            self.sleep(10)
+                            continue
+                        raise
                 self.fn_new.add(name)
-                self.new(f'{fn} ({memory} MB, {timeout} s; placeholder code until the deploy)')
+                self.new(f'{fn} ({memory} MB, {timeout} s, {params["runtime"]}; placeholder code until the deploy)')
         if not self.fn_new:
             self.have(f'all {len(FUNCTIONS)} functions')
 
@@ -507,12 +565,13 @@ class Builder:
         aws = self.aws
         self.section('Server address')
         changed = False
-        apis = aws.read('apigateway', 'get-rest-apis', {'limit': 500}).get('items', [])
+        apis = aws.read_all('apigateway', 'get-rest-apis', {'limit': 500}, 'items', 'position', 'position')
         api = next((a for a in apis if a['name'] == API_NAME), None)
         if api:
             self.api_id = api['id']
-            resources = aws.read('apigateway', 'get-resources',
-                                 {'rest-api-id': self.api_id, 'embed': 'methods', 'limit': 500}).get('items', [])
+            resources = aws.read_all('apigateway', 'get-resources',
+                                     {'rest-api-id': self.api_id, 'embed': 'methods', 'limit': 500},
+                                     'items', 'position', 'position')
             self.have(API_NAME)
         else:
             res = aws.write('apigateway', 'create-rest-api', API_NAME, {
@@ -621,10 +680,14 @@ class Builder:
             if fn not in self.fn_new:
                 pol = aws.read_or_none('lambda', 'get-policy', {'function-name': name}, 'ResourceNotFoundException')
                 stmts = json.loads(pol['Policy'])['Statement'] if pol else []
-            if any(s.get('Sid') == PERMISSION_ID for s in stmts):
-                continue
             source = (f'arn:aws:execute-api:{REGION}:{self.acct}:{self.api_id}/*/{verb}'
                       + re.sub(r'\{\w+\}', '*', path))
+            mine = [s for s in stmts if s.get('Sid') == PERMISSION_ID]
+            if mine:
+                got = ((mine[0].get('Condition') or {}).get('ArnLike') or {}).get('AWS:SourceArn') or mine[0].get('SourceArn')
+                if got != source and self.api_id != NEW:
+                    raise stale(name, 'may be called only by another server address')
+                continue
             aws.write('lambda', 'add-permission', name, {
                 'function-name': name, 'statement-id': PERMISSION_ID, 'action': 'lambda:InvokeFunction',
                 'principal': 'apigateway.amazonaws.com', 'source-arn': source})
@@ -636,6 +699,8 @@ class Builder:
         b = {'bucket': self.bucket_name}
         have = None if self.bucket_new else aws.read_or_none('s3api', 'get-bucket-policy', b, 'NoSuchBucketPolicy')
         if have:
+            if self.dist_arn != NEW and self.dist_arn not in have.get('Policy', ''):
+                raise stale(f'the read rules on {self.bucket_name}', 'name another cache')
             self.have('read rules')
             return
         aws.write('s3api', 'put-public-access-block', self.bucket_name, dict(b, **{
@@ -712,7 +777,7 @@ class Remover:
 
     def api(self):
         aws = self.aws
-        for a in aws.read('apigateway', 'get-rest-apis', {'limit': 500}).get('items', []):
+        for a in aws.read_all('apigateway', 'get-rest-apis', {'limit': 500}, 'items', 'position', 'position'):
             if a['name'] == API_NAME:
                 aws.ours.add(a['id'])
                 if self.confirm(f'the server address {API_NAME} ({a["id"]})'):
@@ -755,7 +820,8 @@ class Remover:
 
     def logins(self):
         aws = self.aws
-        for pool in aws.read('cognito-idp', 'list-user-pools', {'max-results': 60}).get('UserPools', []):
+        for pool in aws.read_all('cognito-idp', 'list-user-pools', {'max-results': 60}, 'UserPools',
+                                 'next-token', 'NextToken'):
             if pool['Name'] != POOL_NAME:
                 continue
             pid = pool['Id']
