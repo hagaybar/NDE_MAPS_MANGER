@@ -1,8 +1,8 @@
 // Location Editor Component - New card-based UI for location management
 import i18n from '../i18n.js?v=5';
-import { applyRoleBasedUI } from '../auth-guard.js?v=7';
+import { applyRoleBasedUI } from '../auth-guard.js?v=8';
 import { renderLocationRow } from './location-row.js?v=5';
-import { setupCollapsibleSections } from './results-container.js?v=7';
+import { setupCollapsibleSections } from './results-container.js?v=8';
 import { showEditLocationDialog, setCollections } from './edit-location-dialog.js?v=7';
 import { showDeleteLocationDialog } from './delete-location-dialog.js?v=5';
 import { addToTrash, getTrashCount } from '../services/trash-service.js?v=5';
@@ -11,7 +11,7 @@ import { showBatchEditDialog } from './batch-edit-dialog.js?v=5';
 import { showBatchActionBar, hideBatchActionBar, updateBatchCount } from './batch-action-bar.js?v=5';
 import { showFullTableView } from './full-table-view.js?v=5';
 import { initKeyboardShortcuts, registerDefaultShortcuts, cleanupKeyboardShortcuts } from '../services/keyboard-shortcuts.js?v=5';
-import { environment } from '../environment.js?v=1';
+import { environment } from '../environment.js?v=2';
 
 // Module-level variables
 let csvData = [];

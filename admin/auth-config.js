@@ -1,6 +1,6 @@
 // Cognito configuration for Primo Maps Admin. The pool, app id, sign-in page
 // and return address come from this copy's settings (environment.js, #284).
-import { environment } from './environment.js?v=1';
+import { environment } from './environment.js?v=2';
 
 export const authConfig = {
   userPoolId: environment.userPoolId,

@@ -1,7 +1,7 @@
 // Version History Component - Displays version history for CSV/SVG files
 import i18n from '../i18n.js?v=5';
-import { getAuthHeaders } from '../app.js?v=25';
-import { environment } from '../environment.js?v=1';
+import { getAuthHeaders } from '../app.js?v=26';
+import { environment } from '../environment.js?v=2';
 
 const API_ENDPOINT = environment.apiEndpoint;
 

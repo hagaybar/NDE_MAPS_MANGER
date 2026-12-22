@@ -3,12 +3,12 @@ import i18n from '../i18n.js?v=5';
 import { validateRow, VALIDATION_ERRORS, VALIDATION_WARNINGS, parseRangeBoundary } from '../services/data-model.js';
 import { preloadAllFloors } from '../services/svg-parser.js';
 import { showEditLocationDialog, setCollections } from './edit-location-dialog.js?v=7';
-import { getAuthHeaders } from '../app.js?v=25';
+import { getAuthHeaders } from '../app.js?v=26';
 import logger from '../services/logger.js?v=1';
 import { buildReportWorkbookModel, writeWorkbook, reportFilename } from './errors-dashboard/report-export.js';
 import { buildOverlapClusters } from './errors-dashboard/overlap-clusters.js';
 import { showToast } from './toast.js?v=5';
-import { environment } from '../environment.js?v=1';
+import { environment } from '../environment.js?v=2';
 
 // CloudFront URL for fetching CSV data
 const CLOUDFRONT_URL = environment.publicUrl;
