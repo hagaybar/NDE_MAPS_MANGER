@@ -56,12 +56,12 @@ LOG_DAYS = 30
 CACHE_POLICY = '658327ea-f89d-4fab-a63d-7e88639e58f6'    # Managed-CachingOptimized
 HEADERS_POLICY = '5cc3b908-e619-4b99-88e5-2cf7f45965bd'  # Managed-CORS-With-Preflight
 
-# Live names and ids (all already public in the repo). A command that changes
-# Amazon and contains any of these is refused.
+# Live names and ids, each already public in the repo (the blueprint and the two
+# settings files). A command that changes Amazon and contains any of these is refused.
 LIVE_VALUES = [
     'tau-cenlib-primo-assets-hagay-3602', 'E5SR0E5GM5GSB', 'd3h8i7y9p8lyw7', 'tt3xt4tr09',
     'us-east-1_g9q5cPhVg', 'primo-maps-users', 'primo-maps-auth', 'primo-maps-lambda-role',
-    'PrimoMapsAdmin', '2m6raenl0h66uvb8se2crnqibu', '2d4m9bc02qslees5behg6i2vtg', 'E13VVFUYG8F10R',
+    'PrimoMapsAdmin', '2m6raenl0h66uvb8se2crnqibu',
 ]
 
 # name -> (memory MB, time limit s), as live (blueprint, "Server functions").
@@ -114,8 +114,13 @@ class AwsError(Exception):
     def __init__(self, svc, op, stderr):
         m = re.search(r'An error occurred \(([A-Za-z0-9.]+)\)', stderr or '')
         self.code = m.group(1) if m else ''
-        text = re.sub(r'\b\d{12}\b', '<account>', (stderr or '').strip()[:500])
+        text = hide_account((stderr or '').strip()[:500])
         super().__init__(f'aws {svc} {op} failed: {text}')
+
+
+def hide_account(text):
+    """Account numbers (12 digits) never reach the screen, so pasted output never carries one."""
+    return re.sub(r'\b\d{12}\b', '<account>', str(text))
 
 
 class SafetyError(Exception):
@@ -951,6 +956,11 @@ def main(argv, runner=run_aws, ask=input, out=print, sleep=time.sleep, new_suffi
     r = sub.add_parser('remove', help='delete the practice copy, asking before each piece')
     r.add_argument('--dry-run', action='store_true', help='only print what would be deleted')
     args = parser.parse_args(argv)
+
+    raw_out = out
+
+    def out(line=''):
+        raw_out(hide_account(line))
 
     aws = Aws(runner, dry=args.dry_run, out=out)
     try:

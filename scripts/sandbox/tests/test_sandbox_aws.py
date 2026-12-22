@@ -468,6 +468,15 @@ class ReviewRound3(unittest.TestCase):
         self.assertEqual(fake.resent, [EMAIL])
         self.assertNotIn(EMAIL, out)
 
+    def test_account_numbers_are_hidden_in_stop_messages(self):
+        fake, _ = built()
+        doc = fake.roles['primo-maps-sb-lambda-role']['policies']['primo-maps-sb-access']
+        doc['Statement'][4]['Resource'] = 'arn:aws:cognito-idp:us-east-1:111122223333:userpool/us-east-1_OLD'
+        code, out, _ = run(fake, 'build')
+        self.assertEqual(code, 1, out)
+        self.assertIn('primo-maps-sb-access', out)
+        self.assertNotIn(fake.acct, out)
+
     def test_account_numbers_are_hidden_in_error_text(self):
         fake = FakeAws()
         fake.fail_ops['list-buckets'] = ('AccessDenied', 'User: arn:aws:sts::123456789012:assumed-role/x/y is not '
