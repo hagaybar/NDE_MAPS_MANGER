@@ -23,7 +23,8 @@ Two commands, run by the owner in WSL with their own Amazon sign-in. They follow
 4. It ends with two blocks of settings: one for the server, one for the staff app. None of them
    is a secret. Paste them to the agent, who fills in the two settings files (the next issue).
 5. Amazon emails your email a temporary password for the copy's admin test account. The account
-   works once the copy's staff app is deployed.
+   works once the copy's staff app is deployed. A temporary password lasts 7 days. If it runs out
+   before you sign in, run the build again with `--resend-invite` added, for a new one.
 
 What it creates, all named `primo-maps-sb-...`: a storage bucket, a cache with its public address,
 a login pool with one login app and its sign-in page, a permission role that reaches only these,

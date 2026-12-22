@@ -47,6 +47,8 @@ ROLE_POLICY = PREFIX + 'access'
 API_NAME = PREFIX + 'api'
 PERMISSION_ID = PREFIX + 'apigw'
 STAGE = 'prod'
+UNPUBLISHED = 'build-sandbox.sh: changes not yet published'
+PUBLISHED = 'build-sandbox.sh: published'
 # The live functions' Node version first; the next one only if Amazon no longer
 # accepts the live one for new functions.
 RUNTIMES = ['nodejs20.x', 'nodejs22.x']
@@ -112,7 +114,8 @@ class AwsError(Exception):
     def __init__(self, svc, op, stderr):
         m = re.search(r'An error occurred \(([A-Za-z0-9.]+)\)', stderr or '')
         self.code = m.group(1) if m else ''
-        super().__init__(f'aws {svc} {op} failed: {(stderr or "").strip()[:500]}')
+        text = re.sub(r'\b\d{12}\b', '<account>', (stderr or '').strip()[:500])
+        super().__init__(f'aws {svc} {op} failed: {text}')
 
 
 class SafetyError(Exception):
@@ -222,7 +225,8 @@ def stale(piece, why):
 
 
 class Builder:
-    def __init__(self, aws, out, sleep, new_suffix, admin_email):
+    def __init__(self, aws, out, sleep, new_suffix, admin_email, resend_invite=False):
+        self.resend_invite = resend_invite
         self.aws = aws
         self.out = out
         self.sleep = sleep
@@ -444,7 +448,16 @@ class Builder:
             self.have(f'sign-in page {current}')
         else:
             self.domain = DOMAIN_PREFIX + self.suffix
-            aws.write('cognito-idp', 'create-user-pool-domain', self.domain, dict(p, domain=self.domain))
+            for attempt in range(4):
+                try:
+                    aws.write('cognito-idp', 'create-user-pool-domain', self.domain, dict(p, domain=self.domain))
+                    break
+                except AwsError as e:
+                    taken = e.code == 'InvalidParameterException' and re.search(r'domain', str(e), re.I)
+                    if not taken or attempt == 3:
+                        raise
+                    self.out(f'  sign-in page name {self.domain} is taken; trying another')
+                    self.domain = DOMAIN_PREFIX + secrets.token_hex(3)
             self.new(f'sign-in page {self.domain}')
         self.hosted_ui = f'https://{self.domain}.auth.{REGION}.amazoncognito.com'
 
@@ -453,7 +466,15 @@ class Builder:
         else:
             u = dict(p, username=self.admin_email)
             exists = (not pool_new) and aws.read_or_none('cognito-idp', 'admin-get-user', u, 'UserNotFoundException')
-            if exists:
+            if exists and exists.get('UserStatus') == 'FORCE_CHANGE_PASSWORD':
+                if self.resend_invite:
+                    aws.write('cognito-idp', 'admin-create-user', self.pool_id,
+                              dict(u, **{'message-action': 'RESEND', 'desired-delivery-mediums': ['EMAIL']}))
+                    self.new('a new invite for the admin test account (Amazon emails a new temporary password)')
+                else:
+                    self.out('  the admin test account is waiting for its first sign-in. A temporary password '
+                             'lasts 7 days; run again with --resend-invite to get a new one.')
+            elif exists:
                 self.have('an admin test account for the email you gave')
             else:
                 aws.write('cognito-idp', 'admin-create-user', self.pool_id, dict(u, **{
@@ -603,6 +624,13 @@ class Builder:
             aws.ours.add(r['id'])
         a = {'rest-api-id': self.api_id}
         lam = account_arns(self.acct)['lambda']
+        # The stage's description says whether it holds every change made so far. A run that changes
+        # a route marks it first, so a run that stops before publishing is published by the next.
+        stages = {} if self.api_id == NEW else {st['stageName']: st.get('description', '') for st in aws.read(
+            'apigateway', 'get-stages', a).get('item', [])}
+        self.stage_exists = STAGE in stages
+        self.stage_pending = stages.get(STAGE) == UNPUBLISHED
+        self.marked = False
 
         paths = sorted({p for p, _, _ in ROUTES}, key=lambda s: s.count('/'))
         for path in paths:
@@ -612,7 +640,7 @@ class Builder:
                 if sub in by_path:
                     continue
                 parent = by_path['/' + '/'.join(parts[:i - 1]) if i > 1 else '/']
-                res = aws.write('apigateway', 'create-resource', parent['id'],
+                res = self.api_write('apigateway', 'create-resource', parent['id'],
                                 dict(a, **{'parent-id': parent['id'], 'path-part': parts[i - 1]}))
                 rid = res['id'] if res else f'{NEW}{sub}'
                 aws.ours.add(rid)
@@ -626,10 +654,10 @@ class Builder:
                     continue
                 have = methods.get(verb) or {}
                 if not have:
-                    aws.write('apigateway', 'put-method', node['id'],
+                    self.api_write('apigateway', 'put-method', node['id'],
                               dict(m, **{'http-method': verb, 'authorization-type': 'NONE'}))
                 if not have.get('methodIntegration'):
-                    aws.write('apigateway', 'put-integration', node['id'], dict(m, **{
+                    self.api_write('apigateway', 'put-integration', node['id'], dict(m, **{
                         'http-method': verb, 'type': 'AWS_PROXY', 'integration-http-method': 'POST',
                         'uri': f'arn:aws:apigateway:{REGION}:lambda:path/2015-03-31/functions/{lam(fn)}/invocations'}))
                     self.new(f'{verb} {path} -> {PREFIX}{fn}')
@@ -641,7 +669,7 @@ class Builder:
                 'apigateway', 'get-gateway-response', dict(a, **{'response-type': kind}))
             if current and not current.get('defaultResponse'):
                 continue
-            aws.write('apigateway', 'put-gateway-response', self.api_id, dict(a, **{
+            self.api_write('apigateway', 'put-gateway-response', self.api_id, dict(a, **{
                 'response-type': kind,
                 'response-parameters': {'gatewayresponse.header.Access-Control-Allow-Origin': "'*'"}}))
             self.new(f'CORS header on {kind} error replies')
@@ -649,13 +677,23 @@ class Builder:
 
         self.permissions(lam)
 
-        stages = [] if self.api_id == NEW else [s['stageName'] for s in aws.read(
-            'apigateway', 'get-stages', a).get('item', [])]
-        if changed or STAGE not in stages:
+        if changed or not self.stage_exists or self.stage_pending:
             aws.write('apigateway', 'create-deployment', self.api_id, dict(a, **{
                 'stage-name': STAGE, 'description': 'build-sandbox.sh'}))
+            self.set_stage(PUBLISHED)
             self.new(f'stage {STAGE} published with the routes above')
         self.api_url = f'https://{self.api_id}.execute-api.{REGION}.amazonaws.com/{STAGE}'
+
+    def set_stage(self, text):
+        self.aws.write('apigateway', 'update-stage', self.api_id, {
+            'rest-api-id': self.api_id, 'stage-name': STAGE,
+            'patch-operations': [{'op': 'replace', 'path': '/description', 'value': text}]})
+
+    def api_write(self, svc, op, target, params):
+        if self.stage_exists and not self.stage_pending and not self.marked:
+            self.set_stage(UNPUBLISHED)
+            self.marked = True
+        return self.aws.write(svc, op, target, params)
 
     def options(self, m, node, path, have):
         aws = self.aws
@@ -663,10 +701,10 @@ class Builder:
         changed = False
         o = dict(m, **{'http-method': 'OPTIONS'})
         if not have:
-            aws.write('apigateway', 'put-method', node['id'], dict(o, **{'authorization-type': 'NONE'}))
+            self.api_write('apigateway', 'put-method', node['id'], dict(o, **{'authorization-type': 'NONE'}))
             changed = True
         if '200' not in (have.get('methodResponses') or {}):
-            aws.write('apigateway', 'put-method-response', node['id'], dict(o, **{
+            self.api_write('apigateway', 'put-method-response', node['id'], dict(o, **{
                 'status-code': '200', 'response-parameters': {
                     'method.response.header.Access-Control-Allow-Headers': False,
                     'method.response.header.Access-Control-Allow-Methods': False,
@@ -674,11 +712,11 @@ class Builder:
             changed = True
         integ = have.get('methodIntegration') or {}
         if not integ:
-            aws.write('apigateway', 'put-integration', node['id'], dict(o, **{
+            self.api_write('apigateway', 'put-integration', node['id'], dict(o, **{
                 'type': 'MOCK', 'request-templates': {'application/json': '{"statusCode": 200}'}}))
             changed = True
         if '200' not in (integ.get('integrationResponses') or {}):
-            aws.write('apigateway', 'put-integration-response', node['id'], dict(o, **{
+            self.api_write('apigateway', 'put-integration-response', node['id'], dict(o, **{
                 'status-code': '200', 'response-parameters': {
                     'method.response.header.Access-Control-Allow-Headers': f"'{OPTIONS_HEADERS}'",
                     'method.response.header.Access-Control-Allow-Methods': f"'{verbs}'",
@@ -908,6 +946,8 @@ def main(argv, runner=run_aws, ask=input, out=print, sleep=time.sleep, new_suffi
     b = sub.add_parser('build', help='create what is missing of the practice copy')
     b.add_argument('--dry-run', action='store_true', help='only print what would be created')
     b.add_argument('--admin-email', help='make one admin test account for this email')
+    b.add_argument('--resend-invite', action='store_true',
+                   help='email the admin test account a new temporary password, if it has not signed in yet')
     r = sub.add_parser('remove', help='delete the practice copy, asking before each piece')
     r.add_argument('--dry-run', action='store_true', help='only print what would be deleted')
     args = parser.parse_args(argv)
@@ -915,7 +955,7 @@ def main(argv, runner=run_aws, ask=input, out=print, sleep=time.sleep, new_suffi
     aws = Aws(runner, dry=args.dry_run, out=out)
     try:
         if args.cmd == 'build':
-            Builder(aws, out, sleep, new_suffix, args.admin_email).run()
+            Builder(aws, out, sleep, new_suffix, args.admin_email, args.resend_invite).run()
         else:
             Remover(aws, ask, out).run()
     except SafetyError as e:

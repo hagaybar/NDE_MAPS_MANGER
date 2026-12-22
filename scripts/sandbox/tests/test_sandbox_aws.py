@@ -276,6 +276,8 @@ class BuildIsSafeToRunAgain(unittest.TestCase):
             ('put-retention-policy', '/aws/lambda/primo-maps-sb-putCsv'),
             ('put-gateway-response', 'DEFAULT_5XX'),
             ('create-deployment', 'prod'),
+            ('update-stage', 'prod'),  # marked "not yet published" before the first change
+            ('update-stage', 'prod'),  # and "published" after the deployment
         ]))
 
     def test_two_copy_buckets_stop_the_build(self):
@@ -423,6 +425,57 @@ class Duplicates(unittest.TestCase):
             pool = next(p for p in f.pools.values() if p['name'] == 'primo-maps-sb-users')
             pool['clients']['dupclient'] = {'ClientName': 'primo-maps-sb-spa-client'}
         self.check(add)
+
+
+class ReviewRound3(unittest.TestCase):
+    def test_route_changes_from_a_stopped_run_are_published_on_the_next(self):
+        fake, _ = built()
+        api = next(a for a in fake.apis.values() if a['name'] == 'primo-maps-sb-api')
+        api['responses'].pop('DEFAULT_5XX')
+        fake.functions['primo-maps-sb-getCsv']['policy'].clear()
+        fake.fail_ops['add-permission'] = ('ExpiredTokenException', 'The security token included in the request is expired')
+        code, out, _ = run(fake, 'build')
+        self.assertEqual(code, 1, out)
+        deployed = api['deployments']
+        fake.fail_ops.clear()
+        fake.calls.clear()
+        code, out, _ = run(fake, 'build')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(api['deployments'], deployed + 1, 'the change from the stopped run goes live')
+        fake.calls.clear()
+        run(fake, 'build')
+        self.assertEqual(fake.writes(), [], 'and after that, nothing more')
+
+    def test_a_taken_sign_in_page_name_gets_a_fresh_one(self):
+        fake = FakeAws()
+        fake.taken_domains = {'primo-maps-sb-auth-a1b2c3'}
+        code, out, _ = run(fake, 'build')
+        self.assertEqual(code, 0, out)
+        pool = next(p for p in fake.pools.values() if p['name'] == 'primo-maps-sb-users')
+        self.assertRegex(pool['domain'], r'^primo-maps-sb-auth-[0-9a-f]{6}$')
+        self.assertNotEqual(pool['domain'], 'primo-maps-sb-auth-a1b2c3')
+        self.assertIn(pool['domain'], out)
+
+    def test_an_admin_account_not_yet_signed_in_is_reported_and_can_get_a_new_invite(self):
+        fake, _ = built()
+        fake.calls.clear()
+        code, out, _ = run(fake, 'build', '--admin-email', EMAIL)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(fake.writes(), [])
+        self.assertIn('--resend-invite', out)
+        code, out, _ = run(fake, 'build', '--admin-email', EMAIL, '--resend-invite')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(fake.resent, [EMAIL])
+        self.assertNotIn(EMAIL, out)
+
+    def test_account_numbers_are_hidden_in_error_text(self):
+        fake = FakeAws()
+        fake.fail_ops['list-buckets'] = ('AccessDenied', 'User: arn:aws:sts::123456789012:assumed-role/x/y is not '
+                                         'authorized to perform: s3:ListAllMyBuckets')
+        code, out, _ = run(fake, 'build')
+        self.assertEqual(code, 1)
+        self.assertIn('AccessDenied', out)
+        self.assertNotIn('123456789012', out)
 
 
 class DryRun(unittest.TestCase):

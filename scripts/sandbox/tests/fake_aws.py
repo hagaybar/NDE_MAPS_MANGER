@@ -67,6 +67,10 @@ class FakeAws:
         self.page_size = 0          # >0: list-user-pools / get-rest-apis answer in pages
         self.refuse_runtimes = set()  # runtimes create-function refuses
         self.refs = set()           # cache CallerReferences ever used
+        self.fail_ops = {}          # op -> (code, message): that command fails
+        self.taken_domains = set()  # sign-in page names someone else holds
+        self.user_status = {}
+        self.resent = []
         if with_live:
             self._add_live()
 
@@ -81,6 +85,9 @@ class FakeAws:
         params = parse(argv[3:])
         assert params.get('region') == 'us-east-1', argv
         self.calls.append((svc, op, params))
+        if op in self.fail_ops:
+            code, msg = self.fail_ops[op]
+            return 254, '', f'\nAn error occurred ({code}) when calling the {op} operation: {msg}\n'
         handler = getattr(self, f'{svc}_{op}'.replace('-', '_'))
         try:
             res = handler(params)
@@ -259,6 +266,8 @@ class FakeAws:
     def cognito_idp_create_user_pool_domain(self, p):
         pool = self._pool(p)
         assert pool['domain'] is None
+        if p['domain'] in self.taken_domains:
+            raise Err('InvalidParameterException', 'Domain already associated with another user pool.')
         pool['domain'] = p['domain']
 
     def cognito_idp_delete_user_pool_domain(self, p):
@@ -286,10 +295,17 @@ class FakeAws:
     def cognito_idp_admin_get_user(self, p):
         if p['username'] not in self._pool(p)['users']:
             raise Err('UserNotFoundException')
-        return {'Username': p['username']}
+        return {'Username': p['username'], 'UserStatus': self.user_status.get(p['username'], 'CONFIRMED')}
 
     def cognito_idp_admin_create_user(self, p):
-        self._pool(p)['users'][p['username']] = j(p['user-attributes'])
+        users = self._pool(p)['users']
+        if p.get('message-action') == 'RESEND':
+            assert p['username'] in users
+            self.resent.append(p['username'])
+            return {'User': {'Username': p['username']}}
+        assert p['username'] not in users
+        users[p['username']] = j(p['user-attributes'])
+        self.user_status[p['username']] = 'FORCE_CHANGE_PASSWORD'
         return {'User': {'Username': p['username']}}
 
     def cognito_idp_delete_user_pool(self, p):
@@ -462,7 +478,15 @@ class FakeAws:
         self._api(p)['responses'][p['response-type']] = j(p['response-parameters'])
 
     def apigateway_get_stages(self, p):
-        return {'item': [{'stageName': s} for s in self._api(p)['stages']]}
+        a = self._api(p)
+        return {'item': [{'stageName': s, 'description': a.get('stage_desc', {}).get(s, '')} for s in a['stages']]}
+
+    def apigateway_update_stage(self, p):
+        a = self._api(p)
+        assert p['stage-name'] in a['stages']
+        for op in j(p['patch-operations']):
+            assert op['op'] == 'replace' and op['path'] == '/description'
+            a.setdefault('stage_desc', {})[p['stage-name']] = op['value']
 
     def apigateway_create_deployment(self, p):
         a = self._api(p)
