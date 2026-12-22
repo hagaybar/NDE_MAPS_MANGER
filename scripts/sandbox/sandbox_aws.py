@@ -61,8 +61,10 @@ HEADERS_POLICY = '5cc3b908-e619-4b99-88e5-2cf7f45965bd'  # Managed-CORS-With-Pre
 LIVE_VALUES = [
     'tau-cenlib-primo-assets-hagay-3602', 'E5SR0E5GM5GSB', 'd3h8i7y9p8lyw7', 'tt3xt4tr09',
     'us-east-1_g9q5cPhVg', 'primo-maps-users', 'primo-maps-auth', 'primo-maps-lambda-role',
-    'PrimoMapsAdmin', '2m6raenl0h66uvb8se2crnqibu',
+    'PrimoMapsAdmin', '2m6raenl0h66uvb8se2crnqibu', 'primo-maps-spa-client', 'primo-maps-web-client',
 ]
+# Any live server function: the live prefix not followed by the copy's "sb-".
+LIVE_FUNCTION = re.compile(r'function:primo-maps-(?!sb-)')
 
 # name -> (memory MB, time limit s), as live (blueprint, "Server functions").
 FUNCTIONS = {
@@ -114,7 +116,7 @@ class AwsError(Exception):
     def __init__(self, svc, op, stderr):
         m = re.search(r'An error occurred \(([A-Za-z0-9.]+)\)', stderr or '')
         self.code = m.group(1) if m else ''
-        text = hide_account((stderr or '').strip()[:500])
+        text = hide_account((stderr or '').strip())[:500]
         super().__init__(f'aws {svc} {op} failed: {text}')
 
 
@@ -200,6 +202,8 @@ class Aws:
         for live in LIVE_VALUES:
             if live in text:
                 raise SafetyError(f'refused: a command for "{target}" mentions the live "{live}"')
+        if LIVE_FUNCTION.search(text):
+            raise SafetyError(f'refused: a command for "{target}" names a live server function')
 
     def write(self, svc, op, target, params):
         """A command that changes Amazon. In practice mode, nothing is sent."""

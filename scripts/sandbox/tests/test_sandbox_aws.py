@@ -521,6 +521,26 @@ class Guards(unittest.TestCase):
                           {'bucket': 'primo-maps-sb-thing', 'policy': f'{{"x":"{live}"}}'})
         self.assertEqual(fake.calls, [])
 
+    def test_refuses_a_write_wired_to_a_live_function_or_login_app(self):
+        fake = FakeAws()
+        aws = sandbox_aws.Aws(fake, dry=False, out=lambda s: None)
+        aws.ours.add('res0001')
+        for text in ['arn:aws:apigateway:us-east-1:lambda:path/2015-03-31/functions/'
+                     'arn:aws:lambda:us-east-1:111122223333:function:primo-maps-putCsv/invocations',
+                     'primo-maps-spa-client', 'primo-maps-web-client']:
+            with self.assertRaises(sandbox_aws.SafetyError, msg=text):
+                aws.write('apigateway', 'put-integration', 'res0001', {'rest-api-id': 'x', 'uri': text})
+        self.assertEqual(fake.calls, [])
+        practice = sandbox_aws.Aws(fake, dry=True, out=lambda s: None)
+        practice.ours.add('res0001')
+        practice.write('apigateway', 'put-integration', 'res0001',
+                       {'uri': 'arn:aws:lambda:us-east-1:1:function:primo-maps-sb-putCsv'})  # the copy's own: allowed
+
+    def test_a_long_error_cut_short_never_shows_part_of_an_account_number(self):
+        for pad in range(480, 500):
+            err = sandbox_aws.AwsError('iam', 'get-role', 'x' * pad + ' arn:aws:iam::123456789012:role/r')
+            self.assertNotRegex(str(err), r'\d{4,}', pad)
+
     def test_refuses_a_write_to_something_not_named_for_the_copy(self):
         fake = FakeAws()
         aws = sandbox_aws.Aws(fake, dry=False, out=lambda s: None)
