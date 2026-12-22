@@ -3,8 +3,8 @@
  * Handles user management operations through the API
  */
 
-import authService from './auth-service.js?v=6';
-import { environment } from './environment.js?v=1';
+import authService from './auth-service.js?v=7';
+import { environment } from './environment.js?v=2';
 
 /**
  * API base URL for user management endpoints

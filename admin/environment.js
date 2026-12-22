@@ -11,7 +11,7 @@
  *
  * A developer's own machine (localhost) uses the live values for now, as it
  * did before (owner, 2026-12-21, option A). It switches to the copy's values
- * once the copy exists (#282, the piece that builds the copy).
+ * in a later piece of #282: the copy's login app does not yet return there.
  */
 
 const LIVE = {
@@ -25,9 +25,22 @@ const LIVE = {
   redirectUri: 'https://d3h8i7y9p8lyw7.cloudfront.net/admin/index.html',
 };
 
-/** Exact host name -> settings. The practice copy is added when it is built. */
+/** The practice copy, as printed by scripts/sandbox/build-sandbox.sh on 2026-12-22 (#297). */
+const SANDBOX = {
+  name: 'sandbox',
+  sandbox: true,
+  apiEndpoint: 'https://cuet88qayf.execute-api.us-east-1.amazonaws.com/prod',
+  publicUrl: 'https://d29ni316d51tfx.cloudfront.net',
+  userPoolId: 'us-east-1_cDZkm6PO3',
+  clientId: '1bpin3ckavbnbjoim2nphvbvpi',
+  hostedUiDomain: 'https://primo-maps-sb-auth-d5b878.auth.us-east-1.amazoncognito.com',
+  redirectUri: 'https://d29ni316d51tfx.cloudfront.net/admin/index.html',
+};
+
+/** Exact host name -> settings. */
 const COPIES = {
   'd3h8i7y9p8lyw7.cloudfront.net': LIVE,
+  'd29ni316d51tfx.cloudfront.net': SANDBOX,
   localhost: { ...LIVE, redirectUri: 'http://localhost:8080/' },
 };
 

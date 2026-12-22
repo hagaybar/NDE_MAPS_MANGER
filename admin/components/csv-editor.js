@@ -1,14 +1,14 @@
 // CSV Editor Component - Bilingual CSV Table Editor
 import i18n from '../i18n.js?v=5';
 import { showToast } from './toast.js?v=5';
-import { getAuthHeaders, getCurrentUsername } from '../app.js?v=25';
-import { applyRoleBasedUI, isAdmin } from '../auth-guard.js?v=7';
-import authService from '../auth-service.js?v=6';
+import { getAuthHeaders, getCurrentUsername } from '../app.js?v=26';
+import { applyRoleBasedUI, isAdmin } from '../auth-guard.js?v=8';
+import authService from '../auth-service.js?v=7';
 import { filterRowsByRange, getMatchingRowIndices } from '../utils/range-filter.js?v=6';
 import { getBrokenRefs } from '../services/data-model.js';
 import { validateDataset } from '../services/csv-validation.js?v=2';
 import { parseSvg } from '../services/svg-shelves.js?v=5';
-import { environment } from '../environment.js?v=1';
+import { environment } from '../environment.js?v=2';
 
 // Fallback translations if i18n hasn't loaded yet
 const FALLBACKS = {

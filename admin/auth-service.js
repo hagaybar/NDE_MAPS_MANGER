@@ -3,7 +3,7 @@
  * Handles authentication with AWS Cognito Hosted UI
  */
 
-import { authConfig } from './auth-config.js?v=2';
+import { authConfig } from './auth-config.js?v=3';
 
 // Internal state
 let accessToken = null;

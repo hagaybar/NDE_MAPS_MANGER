@@ -1,5 +1,5 @@
 import { sanitizeSvgMarkup } from '../../services/svg-sanitizer.js?v=7';
-import { environment } from '../../environment.js?v=1';
+import { environment } from '../../environment.js?v=2';
 
 const CLOUDFRONT_URL = environment.publicUrl;
 
