@@ -36,6 +36,14 @@ afterEach(() => {
   else process.env.AWS_LAMBDA_FUNCTION_NAME = savedName;
 });
 
+/** Runs a check while the sandbox has no addresses, as before it was built (#297; owner approved 2026-12-22). */
+async function withoutSandboxValues(check) {
+  const sandbox = env.__test.COPIES.find((c) => c.name === 'sandbox');
+  const saved = { ...sandbox };
+  Object.assign(sandbox, { bucket: '', distributionId: '', userPoolId: '' });
+  try { await check(); } finally { Object.assign(sandbox, saved); }
+}
+
 describe('the function name chooses the copy (#283)', () => {
   test('a live function name (primo-maps-…) gets the live values', () => {
     process.env.AWS_LAMBDA_FUNCTION_NAME = 'primo-maps-getCsv';
@@ -53,10 +61,10 @@ describe('the function name chooses the copy (#283)', () => {
     }
   });
 
-  test('a copy name refuses to run while the copy has no values yet', () => {
+  test('a copy name refuses to run while the copy has no values yet', () => withoutSandboxValues(() => {
     process.env.AWS_LAMBDA_FUNCTION_NAME = 'primo-maps-sb-getCsv';
     expect(() => env.bucket()).toThrow(/not set up/i);
-  });
+  }));
 
   test.each([['some-other-function'], ['primo-mapsgetCsv'], ['']])(
     'an unknown function name (%p) refuses to run', (name) => {
@@ -113,14 +121,14 @@ describe('the list of real function names (second review of PR 287)', () => {
 
 describe('a copy that is not set up answers readably (second review of PR 287)', () => {
   test.each([['validateStaging'], ['restoreVersion'], ['getStagingStatus'], ['listSvg']])(
-    '%s answers 500 with the CORS header and "not set up", instead of crashing', async (fn) => {
+    '%s answers 500 with the CORS header and "not set up", instead of crashing', (fn) => withoutSandboxValues(async () => {
       const { handler } = await import(`../${fn}.mjs`);
       process.env.AWS_LAMBDA_FUNCTION_NAME = `primo-maps-sb-${fn}`;
       const res = await handler({ httpMethod: 'GET', headers: { authorization: 'Bearer t' } });
       expect(res.statusCode).toBe(500);
       expect(res.headers['Access-Control-Allow-Origin']).toBe('*');
       expect(JSON.parse(res.body).error).toMatch(/not set up/i);
-    });
+    }));
 });
 
 describe('a real server function run as the copy (#283)', () => {
