@@ -666,16 +666,24 @@ async function handleDeleteLocation(event) {
 }
 
 /**
- * #291: the collections for the edit dialog's list, from the loaded table.
- * Called on add, edit and batch edit, but it had never been written, so
- * those three stopped before their dialog opened.
+ * Extract unique collections from CSV data
+ * @returns {Array<{name: string, nameHe: string}>} Unique collections
  */
 function extractUniqueCollections() {
-  return [...new Set(csvData.map(r => r.collectionName).filter(Boolean))]
-    .map(name => {
-      const row = csvData.find(r => r.collectionName === name);
-      return { name, nameHe: row?.collectionNameHe || name };
-    });
+  const collectionsMap = new Map();
+
+  csvData.forEach(row => {
+    const name = row.collectionName || '';
+    const nameHe = row.collectionNameHe || '';
+
+    if (name && !collectionsMap.has(name)) {
+      collectionsMap.set(name, { name, nameHe });
+    }
+  });
+
+  return Array.from(collectionsMap.values()).sort((a, b) =>
+    a.name.localeCompare(b.name)
+  );
 }
 
 /**

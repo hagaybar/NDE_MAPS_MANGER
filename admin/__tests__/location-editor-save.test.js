@@ -5,8 +5,7 @@ import { jest } from '@jest/globals';
 
 // #291: the Location Editor could not save. It read the sign-in from a place
 // the app never stores it, sent to a server address that does not exist
-// (`<api>/csv`), sent raw CSV for add/edit, and add/edit called a helper that
-// was never written. A save must go where the rest of the app saves: PUT
+// (`<api>/csv`), and sent raw CSV for add/edit. A save must go where the rest of the app saves: PUT
 // <api>/api/csv, JSON { csvContent, username }, with the app's sign-in header.
 //
 // Code review of PR 293: now that saves reach the server, a change must be
@@ -132,8 +131,8 @@ describe('Location Editor saves (#291)', () => {
     const csv = savedCsv(puts()[0]);
     expect(csv).toContain('edited');
     expect(csv).toContain('CB_0');
-    // The dialog's collection list comes from the table (the helper was missing).
-    expect(collectionsShown).toEqual([{ name: 'Stacks', nameHe: 'מאגר' }, { name: 'Other', nameHe: 'אחר' }]);
+    // The dialog's collection list comes from the table, in alphabetical order.
+    expect(collectionsShown).toEqual([{ name: 'Other', nameHe: 'אחר' }, { name: 'Stacks', nameHe: 'מאגר' }]);
   });
 
   test("a refused delete shows the server's reason and changes nothing: the row stays, the trash stays empty", async () => {
