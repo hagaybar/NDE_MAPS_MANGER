@@ -1,22 +1,31 @@
 // Location Editor Component - New card-based UI for location management
 import i18n from '../i18n.js?v=5';
-import { applyRoleBasedUI } from '../auth-guard.js?v=8';
+import { applyRoleBasedUI, isAdmin } from '../auth-guard.js?v=8';
 import { renderLocationRow } from './location-row.js?v=5';
 import { setupCollapsibleSections } from './results-container.js?v=8';
 import { showEditLocationDialog, setCollections } from './edit-location-dialog.js?v=7';
 import { showDeleteLocationDialog } from './delete-location-dialog.js?v=5';
-import { addToTrash, getTrashCount } from '../services/trash-service.js?v=5';
-import { initTrashView } from './trash-view.js?v=5';
+import { addToTrash, getTrashCount, restoreFromTrash } from '../services/trash-service.js?v=5';
+import { initTrashView } from './trash-view.js?v=6';
 import { showBatchEditDialog } from './batch-edit-dialog.js?v=5';
 import { showBatchActionBar, hideBatchActionBar, updateBatchCount } from './batch-action-bar.js?v=5';
 import { showFullTableView } from './full-table-view.js?v=5';
 import { initKeyboardShortcuts, registerDefaultShortcuts, cleanupKeyboardShortcuts } from '../services/keyboard-shortcuts.js?v=5';
 import { environment } from '../environment.js?v=2';
+import { getAuthHeaders, getCurrentUsername, showToast } from '../app.js?v=27';
 
 // Module-level variables
 let csvData = [];
 let filteredData = [];
 let selectedRows = new Set();
+let lastSearch = null; // #291 review: re-shown after each save
+let tableLoaded = false; // #291 review: false while the table is missing, so nothing is saved over it
+let lastSavedAt = 0; // #291 review: server time of our last save (ms), see loadCSVData
+// #291 review: a row's lasting identity. Positions shift when a save removes a
+// row. A symbol, so it is copied with the row but never searched or saved.
+const ROW_ID = Symbol('rowId');
+let nextRowId = 1;
+let saveQueue = Promise.resolve(); // saves and loads, one at a time (commitTable)
 // Module-singleton guard for the localeChanged re-render listener (leak class
 // #133): initLocationEditor runs on every Location-tab visit, so an unguarded
 // anonymous listener accumulated one handler per visit.
@@ -29,6 +38,12 @@ const FALLBACKS = {
   'locationEditor.emptyState': { en: 'Search to find location mappings', he: 'חפש כדי למצוא מיפויי מיקומים' },
   'locationEditor.loading': { en: 'Loading...', he: 'טוען...' },
   'locationEditor.error': { en: 'Failed to load data', he: 'שגיאה בטעינת הנתונים' },
+  'locationEditor.notLoaded': { en: 'The shelf table is not loaded, so nothing was saved. Reload the page and try again.', he: 'טבלת המדפים לא נטענה, ולכן דבר לא נשמר. יש לרענן את הדף ולנסות שוב.' },
+  'locationEditor.alreadyInTable': { en: 'This location is already in the table', he: 'המיקום הזה כבר נמצא בטבלה' },
+  'locationEditor.rowGone': { en: 'This location is no longer in the table', he: 'המיקום הזה כבר אינו בטבלה' },
+  'locationEditor.badShelf': { en: 'Not saved. Location {range}: shelf "{shelf}" is not on the map of floor {floor}.', he: 'לא נשמר. מיקום {range}: המדף "{shelf}" לא נמצא במפה של קומה {floor}.' },
+  'locationEditor.badFloor': { en: 'Not saved. Location {range}: the floor is missing or wrong.', he: 'לא נשמר. מיקום {range}: הקומה חסרה או שגויה.' },
+  'locationEditor.moreProblems': { en: 'Locations with a problem: {count}.', he: 'מיקומים עם בעיה: {count}.' },
   'locationEditor.addLocation': { en: 'Add Location', he: 'הוסף מיקום' },
   'locationEditor.viewTrash': { en: 'Trash', he: 'סל מחזור' },
   'locationEditor.backToSearch': { en: 'Back to Search', he: 'חזרה לחיפוש' },
@@ -90,6 +105,7 @@ export function initLocationEditor() {
 
   container.innerHTML = renderEditor();
   setupEditorEvents();
+  lastSearch = null; // the search box starts empty
   loadCSVData();
   setupKeyboardShortcuts();
 
@@ -206,16 +222,35 @@ function renderEditor() {
 }
 
 /**
- * Load CSV data from CloudFront
+ * Load CSV data from CloudFront, after any save still on its way (#291 review).
  */
-async function loadCSVData() {
+function loadCSVData() {
+  const run = saveQueue.then(fetchTable);
+  saveQueue = run.catch(() => {});
+  return run;
+}
+
+async function fetchTable() {
   try {
-    const response = await fetch(`${CLOUDFRONT_URL}/data/mapping.csv`);
+    const response = await fetch(`${CLOUDFRONT_URL}/data/mapping.csv`, { cache: 'no-cache' });
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`);
     }
     const text = await response.text();
-    csvData = parseCSV(text);
+    // #291 review: right after a save the web copy can still be the older one.
+    // Last-Modified has whole seconds, so compare on seconds.
+    const servedAt = Date.parse(response.headers?.get('Last-Modified') || '');
+    const olderThanOurSave = servedAt < Math.floor(lastSavedAt / 1000) * 1000;
+    if (!olderThanOurSave) {
+      const rows = parseCSV(text);
+      if (rows.length === 0) throw new Error(t('locationEditor.error'));
+      csvData = keepRowIds(rows, csvData);
+      // The old results and ticks point at positions in the previous table.
+      filteredData = [];
+      clearSelections();
+      rerunSearch(); // a search made during the load showed the previous table
+    }
+    tableLoaded = true;
 
     // Dispatch event to notify that data is loaded
     document.dispatchEvent(new CustomEvent('locationDataLoaded', {
@@ -225,6 +260,7 @@ async function loadCSVData() {
     console.log(`[LocationEditor] Loaded ${csvData.length} location records`);
   } catch (error) {
     console.error('[LocationEditor] Failed to load CSV:', error);
+    tableLoaded = false;
     const resultsContainer = document.getElementById('results-container');
     if (resultsContainer) {
       resultsContainer.innerHTML = `
@@ -253,7 +289,7 @@ function parseCSV(text) {
 
   for (let i = 1; i < lines.length; i++) {
     const values = parseCSVLine(lines[i]);
-    const row = { _index: i - 1 }; // Store original index for editing
+    const row = { _index: i - 1, [ROW_ID]: nextRowId++ }; // Store original index for editing
     headers.forEach((header, index) => {
       row[header] = values[index] || '';
     });
@@ -399,26 +435,36 @@ function switchView(view) {
 }
 
 /**
- * Handle restored item from trash
- * @param {Object} row - Restored row data
+ * Put a row from the trash back in the table
+ * @param {Object} row - Row data from the trash
+ * @param {string} trashId - Its place in the trash
  */
-async function handleRestoredItem(row) {
-  // Add the row back to CSV data
-  const newIndex = csvData.length;
-  csvData.push({ ...row, _index: newIndex });
-
-  // Save to server
+async function handleRestoredItem(row, trashId) {
+  // #291 review: restores run one at a time (Restore All starts several), each
+  // adding to the table as last saved. The row leaves the trash only once it is
+  // in the saved table, so closing the page in between loses nothing.
+  const { _index, ...clean } = row;
   try {
-    await saveRowToServer(row, newIndex, true);
-
-    // Dispatch restore event
+    // Before the save worked, deleted rows went to the trash but stayed in the
+    // table. Restoring one of those must not add it again.
+    let added = false;
+    await commitTable(rows => {
+      if (rows.some(r => contentKey(r) === contentKey(clean))) return null;
+      added = true;
+      return [...rows, clean];
+    });
+    restoreFromTrash(trashId);
+    if (!added) {
+      showToast(t('locationEditor.alreadyInTable'), 'info');
+      return;
+    }
+    rerunSearch();
     document.dispatchEvent(new CustomEvent('locationRestored', {
       detail: { row }
     }));
   } catch (error) {
     console.error('[LocationEditor] Failed to restore item:', error);
-    // Remove from local data on failure
-    csvData.pop();
+    reportError(error);
   }
 }
 
@@ -449,6 +495,11 @@ function handleTrashUpdate() {
  * Handle add location button click
  */
 async function handleAddLocation() {
+  if (!tableLoaded) {
+    reportError(new Error(t('locationEditor.notLoaded')));
+    return;
+  }
+
   // Extract unique collections for the dropdown
   const uniqueCollections = extractUniqueCollections();
   setCollections(uniqueCollections);
@@ -457,37 +508,20 @@ async function handleAddLocation() {
     const result = await showEditLocationDialog({
       row: null, // null indicates new row
       allRows: csvData,
-      onSave: async (newRow, isNew) => {
-        await saveRowToServer(newRow, csvData.length, true);
+      onSave: async (newRow) => {
+        await commitTable(rows => [...rows, { ...newRow }]);
       }
     });
 
     if (result && result.success) {
-      // Add to local data
-      const newIndex = csvData.length;
-      csvData.push({ ...result.row, _index: newIndex });
-
-      // Dispatch add event
+      rerunSearch();
       document.dispatchEvent(new CustomEvent('locationAdded', {
-        detail: { row: result.row, index: newIndex }
+        detail: { row: result.row, index: csvData.length - 1 }
       }));
-
-      // Refresh current view if showing results
-      if (filteredData.length > 0) {
-        // Re-run search to include new item
-        const searchBox = document.getElementById('location-search-input');
-        if (searchBox && searchBox.value) {
-          handleSearch(new CustomEvent('locationSearch', {
-            detail: { query: searchBox.value, criteria: 'all' }
-          }));
-        }
-      }
     }
   } catch (error) {
     console.error('[LocationEditor] Add failed:', error);
-    document.dispatchEvent(new CustomEvent('locationError', {
-      detail: { message: error.message }
-    }));
+    reportError(error);
   }
 }
 
@@ -497,6 +531,7 @@ async function handleAddLocation() {
  */
 function handleSearch(event) {
   const { query, criteria } = event.detail;
+  lastSearch = { query, criteria };
 
   if (!query || query.trim() === '') {
     handleSearchClear();
@@ -540,6 +575,7 @@ function handleSearch(event) {
  * Handle search clear event
  */
 function handleSearchClear() {
+  lastSearch = null;
   filteredData = [];
   selectedRows.clear();
 
@@ -562,6 +598,7 @@ function handleSearchClear() {
  */
 async function handleEditLocation(event) {
   const { index, row } = event.detail;
+  const id = csvData[index]?.[ROW_ID];
 
   // Extract unique collections for the dropdown
   const uniqueCollections = extractUniqueCollections();
@@ -571,36 +608,28 @@ async function handleEditLocation(event) {
     const result = await showEditLocationDialog({
       row,
       allRows: csvData,
-      onSave: async (updatedRow, isNew) => {
-        await saveRowToServer(updatedRow, index, isNew);
+      onSave: async (updatedRow) => {
+        await commitTable(rows => {
+          // Only what the user changed: an earlier save may have changed the
+          // rest of this row since the dialog opened.
+          const target = rows[positionOf(rows, id)];
+          Object.keys(updatedRow).forEach(key => {
+            if (key !== '_index' && (updatedRow[key] ?? '') !== (row?.[key] ?? '')) target[key] = updatedRow[key];
+          });
+          return rows;
+        });
       }
     });
 
     if (result && result.success) {
-      // Update local data
-      csvData[index] = { ...result.row, _index: index };
-
-      // Re-render if currently showing filtered results
-      if (filteredData.length > 0) {
-        // Update the row in filtered data too
-        const filteredIndex = filteredData.findIndex(r => r._index === index);
-        if (filteredIndex >= 0) {
-          filteredData[filteredIndex] = csvData[index];
-        }
-        renderResults();
-      }
-
-      // Dispatch success event
+      rerunSearch();
       document.dispatchEvent(new CustomEvent('locationSaved', {
         detail: { index, row: result.row }
       }));
     }
   } catch (error) {
     console.error('[LocationEditor] Edit failed:', error);
-    // Show error notification
-    document.dispatchEvent(new CustomEvent('locationError', {
-      detail: { message: error.message }
-    }));
+    reportError(error);
   }
 }
 
@@ -610,85 +639,29 @@ async function handleEditLocation(event) {
  */
 async function handleDeleteLocation(event) {
   const { index, row } = event.detail;
+  const id = csvData[index]?.[ROW_ID];
 
   try {
     const result = await showDeleteLocationDialog({ row, index });
 
     if (result && result.confirmed) {
-      // Get current user for audit
-      const username = localStorage.getItem('username') || 'unknown';
-
-      // Add to trash
-      addToTrash(row, index, username);
-
-      // Remove from csvData
-      csvData.splice(index, 1);
-
-      // Update indices for remaining rows
-      csvData.forEach((r, i) => {
-        r._index = i;
+      // #291 review: the row leaves the table and goes to the trash only
+      // after the server accepts the save.
+      let removed;
+      await commitTable(rows => {
+        [removed] = rows.splice(positionOf(rows, id), 1);
+        return rows;
       });
+      addToTrash(removed, index, getCurrentUsername());
+      rerunSearch();
 
-      // Update filteredData
-      filteredData = filteredData.filter(r => r._index !== index);
-      filteredData.forEach((r) => {
-        // Find new index in csvData
-        const newIndex = csvData.findIndex(cr =>
-          cr.rangeStart === r.rangeStart &&
-          cr.rangeEnd === r.rangeEnd &&
-          cr.svgCode === r.svgCode
-        );
-        if (newIndex >= 0) {
-          r._index = newIndex;
-        }
-      });
-
-      // Save to server
-      await saveFullCsv();
-
-      // Re-render results
-      if (filteredData.length > 0) {
-        renderResults();
-      } else {
-        handleSearchClear();
-      }
-
-      // Dispatch delete event
       document.dispatchEvent(new CustomEvent('locationDeleted', {
         detail: { index, row }
       }));
     }
   } catch (error) {
     console.error('[LocationEditor] Delete failed:', error);
-    document.dispatchEvent(new CustomEvent('locationError', {
-      detail: { message: error.message }
-    }));
-  }
-}
-
-/**
- * Save full CSV to server (after delete)
- */
-async function saveFullCsv() {
-  const token = localStorage.getItem('idToken');
-  if (!token) {
-    throw new Error('Not authenticated');
-  }
-
-  const csvText = convertToCSV(csvData);
-
-  const response = await fetch(`${environment.apiEndpoint}/csv`, {
-    method: 'PUT',
-    headers: {
-      'Authorization': `Bearer ${token}`,
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({ csvContent: csvText })
-  });
-
-  if (!response.ok) {
-    const error = await response.text();
-    throw new Error(error || 'Failed to save changes');
+    reportError(error);
   }
 }
 
@@ -714,44 +687,124 @@ function extractUniqueCollections() {
 }
 
 /**
- * Save row to server via API
- * @param {Object} row - Row data to save
- * @param {number} index - Row index
- * @param {boolean} isNew - Whether this is a new row
+ * #291 review: every save from the Location Editor goes through here, one at
+ * a time. The change is built on a copy of the table as last saved, sent, and
+ * adopted only when the server accepts it, so a refused save changes nothing
+ * and is never sent again by a later save.
+ * @param {Function} buildRows - gets a copy of the rows, returns the new rows,
+ *   or null when there is nothing to save
  */
-async function saveRowToServer(row, index, isNew) {
-  // Get auth token
-  const token = localStorage.getItem('idToken');
-  if (!token) {
-    throw new Error('Not authenticated');
+function commitTable(buildRows) {
+  const run = saveQueue.then(async () => {
+    // A save rewrites the whole table: never build one on a missing table.
+    if (!tableLoaded) throw new Error(t('locationEditor.notLoaded'));
+    const next = buildRows(csvData.map(r => ({ ...r })));
+    if (!next) return;
+    await putCsv(next);
+    const tickedIds = new Set([...selectedRows].map(i => csvData[i]?.[ROW_ID]));
+    next.forEach((r, i) => {
+      r._index = i;
+      r[ROW_ID] ??= nextRowId++;
+    });
+    csvData = next;
+    // Keep the ticks on the same locations, wherever they now stand.
+    if (tickedIds.size > 0) {
+      selectedRows.clear();
+      next.forEach(r => { if (tickedIds.has(r[ROW_ID])) selectedRows.add(r._index); });
+      handleSelectionChange();
+    }
+  });
+  saveQueue = run.catch(() => {});
+  return run;
+}
+
+/** Where a row stands now; refuses when an earlier save removed it. */
+function positionOf(rows, id) {
+  const at = id === undefined ? -1 : rows.findIndex(r => r[ROW_ID] === id);
+  if (at === -1) throw new Error(t('locationEditor.rowGone'));
+  return at;
+}
+
+/** A row's content as text, to tell whether two rows hold the same location. */
+function contentKey(row) {
+  return JSON.stringify(Object.keys(row).filter(k => k !== '_index' && row[k]).sort().map(k => [k, row[k]]));
+}
+
+/**
+ * #291 review: after a reload, rows that did not change keep their identity,
+ * so a dialog opened before the reload can still save.
+ */
+function keepRowIds(rows, previous) {
+  const ids = new Map();
+  previous.forEach(r => {
+    const key = contentKey(r);
+    ids.set(key, [...(ids.get(key) || []), r[ROW_ID]]);
+  });
+  rows.forEach(r => { r[ROW_ID] = ids.get(contentKey(r))?.shift() ?? r[ROW_ID]; });
+  return rows;
+}
+
+/** Show the current search again on the table as last saved. */
+function rerunSearch() {
+  if (lastSearch && lastSearch.query) {
+    handleSearch(new CustomEvent('locationSearch', { detail: lastSearch }));
   }
+}
 
-  // For now, we'll update the full CSV
-  // In a real implementation, this would be a PATCH endpoint
-  const updatedCsvData = [...csvData];
-  if (isNew) {
-    updatedCsvData.push(row);
-  } else {
-    updatedCsvData[index] = row;
-  }
+/** Show a failed save to staff (the reason the server gave) and announce it. */
+function reportError(error) {
+  showToast(error.message, 'error');
+  document.dispatchEvent(new CustomEvent('locationError', {
+    detail: { message: error.message }
+  }));
+}
 
-  // Convert to CSV format
-  const csvText = convertToCSV(updatedCsvData);
+/** What a refusal for a bad shelf or floor means, in words, or '' for others. */
+function shelfProblem(errors, rows) {
+  const first = Array.isArray(errors) ? errors[0] : null;
+  if (!first?.type) return '';
+  const row = rows[first.rowIndex] || {};
+  const message = t(first.type === 'invalid-floor' ? 'locationEditor.badFloor' : 'locationEditor.badShelf')
+    .replace('{range}', () => `${row.rangeStart || ''} - ${row.rangeEnd || ''}`)
+    .replace('{shelf}', () => first.svgCode ?? '')
+    .replace('{floor}', () => first.floor ?? '');
+  return errors.length > 1
+    ? `${message} ${t('locationEditor.moreProblems').replace('{count}', errors.length)}`
+    : message;
+}
 
-  // Send to API
-  const response = await fetch(`${environment.apiEndpoint}/csv`, {
+/**
+ * #291: save where the rest of the app saves (PUT <api>/api/csv, JSON
+ * { csvContent, username }, the app's sign-in header) and show the server's
+ * reason when it refuses.
+ */
+async function putCsv(rows) {
+  const response = await fetch(`${environment.apiEndpoint}/api/csv`, {
     method: 'PUT',
     headers: {
-      'Authorization': `Bearer ${token}`,
-      'Content-Type': 'text/csv'
+      'Content-Type': 'application/json',
+      ...getAuthHeaders()
     },
-    body: csvText
+    body: JSON.stringify({
+      csvContent: convertToCSV(rows),
+      username: getCurrentUsername()
+    })
   });
 
   if (!response.ok) {
-    const error = await response.text();
-    throw new Error(error || 'Failed to save changes');
+    let serverMsg = '';
+    try {
+      const body = await response.json();
+      serverMsg = shelfProblem(body?.errors, rows) || body?.error || body?.message || '';
+    } catch (_) { /* non-JSON body */ }
+    throw new Error(serverMsg || `HTTP error! status: ${response.status}`);
   }
+
+  // The version file's name carries the server's time of this save:
+  // mapping_2026-12-23T10-00-05-500Z_<who>.csv
+  const saved = await response.json().catch(() => null);
+  const m = /mapping_(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)-(\d{3})Z/.exec(saved?.versionSaved || '');
+  if (m) lastSavedAt = Date.parse(`${m[1]}T${m[2]}:${m[3]}:${m[4]}.${m[5]}Z`);
 }
 
 /**
@@ -770,9 +823,10 @@ function convertToCSV(data) {
 
   data.forEach(row => {
     const values = headers.map(header => {
-      const value = row[header] ?? '';
-      // Escape quotes and wrap in quotes if contains comma, quote, or newline
-      if (value.includes(',') || value.includes('"') || value.includes('\n')) {
+      // One line per location: the server reads every line break as a new row.
+      const value = String(row[header] ?? '').replace(/\s*[\r\n]+\s*/g, ' ');
+      // Escape quotes and wrap in quotes if contains comma or quote
+      if (value.includes(',') || value.includes('"')) {
         return `"${value.replace(/"/g, '""')}"`;
       }
       return value;
@@ -1041,6 +1095,7 @@ function handleSelectionChange() {
       onClear: handleClearSelection,
       onSelectAll: handleSelectAll
     });
+    applyRoleBasedUI(); // batch delete is for administrators
   } else {
     hideBatchActionBar();
   }
@@ -1088,6 +1143,7 @@ async function handleBatchEdit() {
 
   // Get selected row data
   const selectedData = [...selectedRows].map(index => csvData[index]).filter(Boolean);
+  const ids = new Set(selectedData.map(r => r[ROW_ID]));
 
   // Extract unique collections for the dropdown
   const uniqueCollections = extractUniqueCollections();
@@ -1101,45 +1157,27 @@ async function handleBatchEdit() {
     if (result && result.applied && result.changes) {
       // Apply changes to selected rows
       const changes = result.changes;
-      const indicesToUpdate = result.indices || [...selectedRows];
 
-      indicesToUpdate.forEach(index => {
-        if (csvData[index]) {
-          // Apply each change
-          Object.keys(changes).forEach(field => {
-            csvData[index][field] = changes[field];
-          });
-        }
+      // #291 review: changes are kept only after the server accepts them.
+      await commitTable(rows => {
+        const targets = rows.filter(r => ids.has(r[ROW_ID]));
+        if (targets.length === 0) throw new Error(t('locationEditor.rowGone'));
+        targets.forEach(r => Object.assign(r, changes));
+        return rows;
       });
-
-      // Save to server
-      await saveFullCsv();
-
-      // Update filtered data
-      filteredData.forEach(row => {
-        if (selectedRows.has(row._index)) {
-          Object.keys(changes).forEach(field => {
-            row[field] = changes[field];
-          });
-        }
-      });
-
-      // Re-render results
-      renderResults();
+      rerunSearch();
 
       // Clear selection
       clearSelections();
 
       // Dispatch success event
       document.dispatchEvent(new CustomEvent('batchEditComplete', {
-        detail: { count: indicesToUpdate.length, changes }
+        detail: { count: ids.size, changes }
       }));
     }
   } catch (error) {
     console.error('[LocationEditor] Batch edit failed:', error);
-    document.dispatchEvent(new CustomEvent('locationError', {
-      detail: { message: error.message }
-    }));
+    reportError(error);
   }
 }
 
@@ -1147,7 +1185,7 @@ async function handleBatchEdit() {
  * Handle batch delete from batch action bar
  */
 async function handleBatchDelete() {
-  if (selectedRows.size === 0) return;
+  if (selectedRows.size === 0 || !isAdmin()) return;
 
   const count = selectedRows.size;
   const locale = i18n.getLocale() || 'en';
@@ -1162,53 +1200,22 @@ async function handleBatchDelete() {
   }
 
   try {
-    const username = localStorage.getItem('username') || 'unknown';
-    const indicesToDelete = [...selectedRows].sort((a, b) => b - a); // Sort descending to delete from end first
-
-    // Add each to trash and remove from data
-    indicesToDelete.forEach(index => {
-      const row = csvData[index];
-      if (row) {
-        addToTrash(row, index, username);
-      }
+    // #291 review: rows leave the table and go to the trash only after the
+    // server accepts the save.
+    const ids = new Set([...selectedRows].map(index => csvData[index]?.[ROW_ID]));
+    let removed = [];
+    await commitTable(rows => {
+      removed = rows.map((r, i) => [i, r]).filter(([, r]) => ids.has(r[ROW_ID]));
+      if (removed.length === 0) throw new Error(t('locationEditor.rowGone'));
+      return rows.filter(r => !ids.has(r[ROW_ID]));
     });
-
-    // Remove from csvData (from highest index to lowest to avoid index shifting issues)
-    indicesToDelete.forEach(index => {
-      csvData.splice(index, 1);
-    });
-
-    // Update indices for remaining rows
-    csvData.forEach((r, i) => {
-      r._index = i;
-    });
-
-    // Update filteredData
-    filteredData = filteredData.filter(r => !selectedRows.has(r._index));
-    filteredData.forEach(r => {
-      // Find new index in csvData
-      const newIndex = csvData.findIndex(cr =>
-        cr.rangeStart === r.rangeStart &&
-        cr.rangeEnd === r.rangeEnd &&
-        cr.svgCode === r.svgCode
-      );
-      if (newIndex >= 0) {
-        r._index = newIndex;
-      }
-    });
-
-    // Save to server
-    await saveFullCsv();
+    const username = getCurrentUsername();
+    removed.forEach(([index, row]) => addToTrash(row, index, username));
 
     // Clear selection
     clearSelections();
 
-    // Re-render results
-    if (filteredData.length > 0) {
-      renderResults();
-    } else {
-      handleSearchClear();
-    }
+    rerunSearch();
 
     // Dispatch delete event
     document.dispatchEvent(new CustomEvent('batchDeleteComplete', {
@@ -1217,9 +1224,7 @@ async function handleBatchDelete() {
 
   } catch (error) {
     console.error('[LocationEditor] Batch delete failed:', error);
-    document.dispatchEvent(new CustomEvent('locationError', {
-      detail: { message: error.message }
-    }));
+    reportError(error);
   }
 }
 
@@ -1227,14 +1232,5 @@ async function handleBatchDelete() {
  * Refresh the data from server
  */
 export async function refreshData() {
-  await loadCSVData();
-  if (filteredData.length > 0) {
-    // Re-run current search
-    const searchBox = document.getElementById('location-search-input');
-    if (searchBox && searchBox.value) {
-      handleSearch(new CustomEvent('locationSearch', {
-        detail: { query: searchBox.value, criteria: 'all' }
-      }));
-    }
-  }
+  await loadCSVData(); // re-runs the current search itself
 }

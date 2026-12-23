@@ -10,7 +10,7 @@ import { showEditUserDialog, hideEditUserDialog } from './edit-user-dialog.js?v=
 import { showDeleteUserConfirmDialog, hideDeleteUserConfirmDialog } from './delete-user-confirm-dialog.js';
 import { showTempPasswordDialog } from './temp-password-dialog.js';
 import * as userService from '../user-service.js?v=3';
-import { showToast } from '../app.js?v=26';
+import { showToast } from '../app.js?v=27';
 import { fetchMappingCsvText } from './map-editor/csv-loader.js?v=1';
 import { environment } from '../environment.js?v=2';
 

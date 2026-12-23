@@ -324,7 +324,13 @@
     "error": "שגיאה בטעינת הנתונים",
     "addLocation": "הוסף מיקום",
     "viewTrash": "סל מחזור",
-    "backToSearch": "חזרה לחיפוש"
+    "backToSearch": "חזרה לחיפוש",
+    "notLoaded": "טבלת המדפים לא נטענה, ולכן דבר לא נשמר. יש לרענן את הדף ולנסות שוב.",
+    "alreadyInTable": "המיקום הזה כבר נמצא בטבלה",
+    "rowGone": "המיקום הזה כבר אינו בטבלה",
+    "badShelf": "לא נשמר. מיקום {range}: המדף \"{shelf}\" לא נמצא במפה של קומה {floor}.",
+    "badFloor": "לא נשמר. מיקום {range}: הקומה חסרה או שגויה.",
+    "moreProblems": "מיקומים עם בעיה: {count}."
   },
   "deleteDialog": {
     "deleteLocation": "מחיקת מיקום",
