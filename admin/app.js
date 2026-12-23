@@ -9,9 +9,9 @@ import { initSVGManager } from './components/svg-manager.js?v=19';
 import { initVersionHistory } from './components/version-history.js?v=17';
 import { showRestoreDialog, updateRestoreDialog, hideRestoreDialog } from './components/restore-confirm-dialog.js?v=6';
 import { showVersionPreview, hideVersionPreview } from './components/version-preview.js?v=17';
-import authService from './auth-service.js?v=6';
-import authGuard, { isAdmin } from './auth-guard.js?v=7';
-import { initUserMenu } from './components/user-menu.js?v=6';
+import authService from './auth-service.js?v=7';
+import authGuard, { isAdmin } from './auth-guard.js?v=8';
+import { initUserMenu } from './components/user-menu.js?v=7';
 import { initUserManagement } from './components/user-management.js?v=17';
 import { initLocationEditor } from './components/location-editor.js?v=8';
 import { initMapEditor } from './components/map-editor.js?v=18';
@@ -20,7 +20,7 @@ import { initErrorsDashboard } from './components/errors-dashboard.js?v=22';
 import logger from './services/logger.js?v=1';
 import { preloadAllFloors } from './services/svg-parser.js';
 import { initDebugConsole } from './components/debug-console.js?v=1';
-import { environment, applyEnvironment } from './environment.js?v=1';
+import { environment, applyEnvironment } from './environment.js?v=2';
 
 /**
  * Get authorization headers for API calls

@@ -5,7 +5,7 @@
  */
 
 import { FLOOR_VALUES } from './data-model.js';
-import { environment } from '../environment.js?v=1';
+import { environment } from '../environment.js?v=2';
 
 /**
  * CloudFront URL for fetching SVG files

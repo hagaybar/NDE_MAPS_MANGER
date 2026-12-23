@@ -8,7 +8,7 @@ import logger from '../services/logger.js?v=1';
 import { buildReportWorkbookModel, writeWorkbook, reportFilename } from './errors-dashboard/report-export.js';
 import { buildOverlapClusters } from './errors-dashboard/overlap-clusters.js';
 import { showToast } from './toast.js?v=5';
-import { environment } from '../environment.js?v=1';
+import { environment } from '../environment.js?v=2';
 
 // CloudFront URL for fetching CSV data
 const CLOUDFRONT_URL = environment.publicUrl;

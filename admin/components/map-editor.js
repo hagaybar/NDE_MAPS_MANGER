@@ -1,12 +1,12 @@
 import i18n from '../i18n.js?v=5';
-import { applyRoleBasedUI, getPermittedRowIds } from '../auth-guard.js?v=7';
+import { applyRoleBasedUI, getPermittedRowIds } from '../auth-guard.js?v=8';
 import { showToast } from './toast.js?v=5';
 import { getAuthHeaders, getCurrentUsername } from '../app.js?v=26';
-import { loadFloorSvg, indexShelvesById, buildRangeCountByShelf, buildKnownSvgCodes } from './map-editor/svg-loader.js?v=10';
+import { loadFloorSvg, indexShelvesById, buildRangeCountByShelf, buildKnownSvgCodes } from './map-editor/svg-loader.js?v=11';
 import { fetchMappingCsvText } from './map-editor/csv-loader.js?v=1';
 import { buildMapEditorScaffold } from './map-editor/scaffold.js?v=1';
 import { collectionsForFloor } from './map-editor/collections.js?v=1';
-import { installPromoteRefreshListener, getFloorCacheBust } from './map-editor/promote-refresh.js?v=14';
+import { installPromoteRefreshListener, getFloorCacheBust } from './map-editor/promote-refresh.js?v=15';
 import { indexShelfLocations } from './map-editor/location-model.js';
 import { attachInteraction, applySelection } from './map-editor/svg-interaction.js?v=1';
 import { createShelfState } from './map-editor/shelf-state.js?v=3';
@@ -18,7 +18,7 @@ import { handleEscape } from './map-editor/esc-handler.js?v=1';
 import { deriveOrphansForFloor } from './map-editor/orphan-deriver.js?v=1';
 import { renderOrphanCard } from './map-editor/orphan-card.js?v=1';
 import { fetchAndParseSvg } from '../services/svg-parser.js';
-import { environment } from '../environment.js?v=1';
+import { environment } from '../environment.js?v=2';
 
 const CLOUDFRONT_URL = environment.publicUrl;
 const API_ENDPOINT = environment.apiEndpoint;

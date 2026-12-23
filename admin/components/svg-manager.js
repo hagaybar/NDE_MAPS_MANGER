@@ -2,12 +2,12 @@
 import i18n from '../i18n.js?v=5';
 import { showToast } from './toast.js?v=5';
 import { getAuthHeaders, getCurrentUsername } from '../app.js?v=26';
-import { applyRoleBasedUI } from '../auth-guard.js?v=7';
+import { applyRoleBasedUI } from '../auth-guard.js?v=8';
 import { renderStagingPanel } from './svg-manager/staging-panel.js?v=5';
 import { renderReconcileWizard } from './svg-manager/reconcile-wizard.js?v=5';
 import { showStagingProgressModal } from './staging-progress-modal.js?v=5';
-import { pollUntilFresh, changedMapFiles } from './map-editor/promote-refresh.js?v=14';
-import { environment } from '../environment.js?v=1';
+import { pollUntilFresh, changedMapFiles } from './map-editor/promote-refresh.js?v=15';
+import { environment } from '../environment.js?v=2';
 
 // Fallback translations if i18n hasn't loaded yet
 const FALLBACKS = {

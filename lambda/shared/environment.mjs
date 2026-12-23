@@ -30,10 +30,10 @@ const COPIES = [
   {
     name: 'sandbox',
     prefix: 'primo-maps-sb-',
-    // Filled in when the practice copy is built (#282, part 4).
-    bucket: '',
-    distributionId: '',
-    userPoolId: '',
+    // As printed by scripts/sandbox/build-sandbox.sh on 2026-12-22 (#297).
+    bucket: 'primo-maps-sb-assets-d5b878',
+    distributionId: 'E1LHAKZFOYO26Y',
+    userPoolId: 'us-east-1_cDZkm6PO3',
   },
   {
     name: 'live',
