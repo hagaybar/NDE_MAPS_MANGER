@@ -32,6 +32,7 @@ describe('Location Editor saves (#291)', () => {
   let collectionsShown;
   let toasts;
   let loadCall;
+  let tableReply; // what the next loads of mapping.csv answer; null = LINES
   let initLocationEditor;
 
   const OK = () => ({ ok: true, status: 200, json: () => Promise.resolve({ success: true }) });
@@ -52,6 +53,7 @@ describe('Location Editor saves (#291)', () => {
         return new Promise((r) => setTimeout(() => r(reply), 5));
       }
       if (u.endsWith('mapping.csv')) {
+        if (tableReply) return Promise.resolve(tableReply());
         return Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve(`${HEADERS}\n${LINES.join('\n')}`) });
       }
       return Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve('<svg></svg>'), json: () => Promise.resolve({}) });
@@ -87,7 +89,7 @@ describe('Location Editor saves (#291)', () => {
     loadCall = fetchSpy.mock.calls.find(([u]) => String(u).endsWith('mapping.csv'));
   });
 
-  beforeEach(() => { fetchSpy.mockClear(); toasts.length = 0; });
+  beforeEach(() => { fetchSpy.mockClear(); toasts.length = 0; tableReply = null; });
 
   async function flush(ms = 0) {
     for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
@@ -216,5 +218,169 @@ describe('Location Editor saves (#291)', () => {
     await flush(20);
     expect(trashCount()).toBe(1);
     expect(toasts).toEqual([{ message: 'server busy', type: 'error' }]);
+  });
+
+  // --- Code review round 2 of PR 293 ---
+
+  function editRow(index, line) {
+    document.dispatchEvent(new CustomEvent('locationEdit', { detail: { index, row: { ...rowOf(line), _index: index } } }));
+  }
+  const lineWith = (csv, s) => csv.split('\n').find((l) => l.includes(s));
+  const search = (query) => document.dispatchEvent(new CustomEvent('locationSearch', { detail: { query, criteria: 'all' } }));
+  const served = (lines, lastModified) => () => ({
+    ok: true, status: 200,
+    headers: new Headers({ 'Last-Modified': lastModified }),
+    text: () => Promise.resolve(`${HEADERS}\n${lines.join('\n')}`),
+  });
+  const SAVED_AT = (stamp) => ({
+    ok: true, status: 200,
+    json: () => Promise.resolve({ success: true, versionSaved: `versions/data/mapping_${stamp}_tester.csv` }),
+  });
+
+  test('restoring a row that is still in the table does not add it a second time', async () => {
+    // Before #291 a delete never reached the server, but the row went to the trash.
+    localStorage.setItem('primo_maps_trash', JSON.stringify([{
+      id: 'trash_old', row: { ...rowOf(LINES[0]), _index: 0 }, originalIndex: 0,
+      deletedAt: new Date().toISOString(), deletedBy: 'tester',
+    }]));
+    await freshPage();
+    await openTrash();
+    document.querySelector('[data-testid="restore-button"]').click();
+    await flush(20);
+    expect(puts()).toHaveLength(0);
+    expect(trashCount()).toBe(0);
+    expect(toasts).toEqual([{ message: 'המיקום הזה כבר נמצא בטבלה', type: 'info' }]);
+  });
+
+  test('when the table failed to load, adding saves nothing and says why', async () => {
+    tableReply = () => ({ ok: false, status: 503, text: () => Promise.resolve('') });
+    await freshPage();
+    document.getElementById('add-location-btn').click();
+    await flush(20);
+    expect(puts()).toHaveLength(0);
+    expect(toasts).toEqual([{ message: 'טבלת המדפים לא נטענה, ולכן דבר לא נשמר. יש לרענן את הדף ולנסות שוב.', type: 'error' }]);
+  });
+
+  test('when the table failed to load, a restore saves nothing and the row stays in the trash', async () => {
+    await freshPage();
+    deleteRow(0, LINES[0]);
+    await flush(20);
+    tableReply = () => ({ ok: false, status: 503, text: () => Promise.resolve('') });
+    await freshPage();
+    await openTrash();
+    document.querySelector('[data-testid="restore-button"]').click();
+    await flush(20);
+    expect(puts()).toHaveLength(0);
+    expect(trashCount()).toBe(1);
+  });
+
+  test('an edit made while a delete is still being saved changes the right row', async () => {
+    await freshPage();
+    deleteRow(0, LINES[0]);
+    for (let i = 0; i < 10; i++) await Promise.resolve(); // the delete is confirmed and on its way
+    expect(puts()).toHaveLength(1);
+    editRow(2, LINES[2]);
+    await flush(40);
+    const last = savedCsv(puts()[1]);
+    expect(lineWith(last, 'CD_2')).toContain('edited');
+    expect(lineWith(last, 'CE_3')).toContain('d3');
+  });
+
+  test('a delete made while another delete is still being saved removes the right row', async () => {
+    await freshPage();
+    deleteRow(0, LINES[0]);
+    deleteRow(1, LINES[1]);
+    await flush(40);
+    const last = savedCsv(puts()[1]);
+    expect(last).not.toContain('CC_1');
+    expect(last).toContain('CD_2');
+    expect(last).toContain('CE_3');
+  });
+
+  test('ticked rows stay ticked on the same locations after another row is deleted', async () => {
+    await freshPage();
+    search('TAU');
+    const box = [...document.querySelectorAll('.row-checkbox')].find((b) => b.dataset.index === '2');
+    box.checked = true;
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+    deleteRow(0, LINES[0]);
+    await flush(20);
+    const ticked = [...document.querySelectorAll('.row-checkbox')].filter((b) => b.checked);
+    expect(ticked).toHaveLength(1);
+    document.querySelector('[data-testid="batch-delete-btn"]').click();
+    await flush(20);
+    const last = savedCsv(puts()[1]);
+    expect(last).not.toContain('CD_2');
+    expect(last).toContain('CE_3');
+  });
+
+  test('reopening the tab right after a save keeps the save when an older copy is served', async () => {
+    await freshPage();
+    putReplies.push(SAVED_AT('2026-12-23T10-00-05-500Z'));
+    editRow(1, LINES[1]);
+    await flush(20);
+
+    tableReply = served(LINES, 'Wed, 23 Dec 2026 09:00:00 GMT');
+    await freshPage();
+    deleteRow(3, LINES[3]);
+    await flush(20);
+    expect(lineWith(savedCsv(puts()[0]), 'CC_1')).toContain('edited');
+  });
+
+  test("reopening the tab after a save takes a copy someone saved later", async () => {
+    await freshPage();
+    putReplies.push(SAVED_AT('2026-12-23T11-00-05-500Z'));
+    editRow(1, LINES[1]);
+    await flush(20);
+
+    tableReply = served([LINES[0].replace('d0', 'theirs'), ...LINES.slice(1)], 'Wed, 23 Dec 2026 11:00:30 GMT');
+    await freshPage();
+    deleteRow(3, LINES[3]);
+    await flush(20);
+    expect(savedCsv(puts()[0])).toContain('theirs');
+  });
+
+  test('reopening the tab while a save is on its way does not lose it', async () => {
+    await freshPage();
+    editRow(1, LINES[1]);
+    document.body.innerHTML = '<div id="location-editor"></div>';
+    initLocationEditor();
+    // The served table is read only after the save is finished.
+    const order = [];
+    const real = fetchSpy.getMockImplementation();
+    fetchSpy.mockImplementation((u, o = {}) => {
+      order.push(o.method === 'PUT' ? 'save' : 'load');
+      return real(u, o);
+    });
+    fetchSpy.mock.calls.forEach(([, o]) => order.push(o && o.method === 'PUT' ? 'save' : 'load'));
+    await flush(40);
+    fetchSpy.mockImplementation(real);
+    expect(order).toEqual(['save', 'load']);
+  });
+
+  test('an older copy is not taken either when a failed load came in between', async () => {
+    await freshPage();
+    putReplies.push(SAVED_AT('2026-12-23T12-00-05-500Z'));
+    editRow(1, LINES[1]);
+    await flush(20);
+    tableReply = () => ({ ok: false, status: 503, text: () => Promise.resolve('') });
+    await freshPage();
+
+    tableReply = served(LINES, 'Wed, 23 Dec 2026 11:30:00 GMT');
+    await freshPage();
+    deleteRow(3, LINES[3]);
+    await flush(20);
+    expect(lineWith(savedCsv(puts()[0]), 'CC_1')).toContain('edited');
+  });
+
+  test('a search made while the table reloads shows the rows of the new table', async () => {
+    await freshPage();
+    tableReply = served([LINES[1], LINES[0]], 'Thu, 24 Dec 2026 10:00:00 GMT');
+    document.body.innerHTML = '<div id="location-editor"></div>';
+    initLocationEditor();
+    search('CB_0'); // still the old table: CB_0 is row 0
+    await flush(20);
+    const box = document.querySelector('.row-checkbox');
+    expect(box.dataset.index).toBe('1');
   });
 });

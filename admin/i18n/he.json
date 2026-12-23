@@ -324,7 +324,10 @@
     "error": "שגיאה בטעינת הנתונים",
     "addLocation": "הוסף מיקום",
     "viewTrash": "סל מחזור",
-    "backToSearch": "חזרה לחיפוש"
+    "backToSearch": "חזרה לחיפוש",
+    "notLoaded": "טבלת המדפים לא נטענה, ולכן דבר לא נשמר. יש לרענן את הדף ולנסות שוב.",
+    "alreadyInTable": "המיקום הזה כבר נמצא בטבלה",
+    "rowGone": "המיקום הזה כבר אינו בטבלה"
   },
   "deleteDialog": {
     "deleteLocation": "מחיקת מיקום",

@@ -324,7 +324,10 @@
     "error": "Failed to load data",
     "addLocation": "Add Location",
     "viewTrash": "Trash",
-    "backToSearch": "Back to Search"
+    "backToSearch": "Back to Search",
+    "notLoaded": "The shelf table is not loaded, so nothing was saved. Reload the page and try again.",
+    "alreadyInTable": "This location is already in the table",
+    "rowGone": "This location is no longer in the table"
   },
   "deleteDialog": {
     "deleteLocation": "Delete Location",
