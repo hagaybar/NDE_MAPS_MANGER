@@ -1,12 +1,12 @@
 // Location Editor Component - New card-based UI for location management
 import i18n from '../i18n.js?v=5';
-import { applyRoleBasedUI } from '../auth-guard.js?v=8';
+import { applyRoleBasedUI, isAdmin } from '../auth-guard.js?v=8';
 import { renderLocationRow } from './location-row.js?v=5';
 import { setupCollapsibleSections } from './results-container.js?v=8';
 import { showEditLocationDialog, setCollections } from './edit-location-dialog.js?v=7';
 import { showDeleteLocationDialog } from './delete-location-dialog.js?v=5';
-import { addToTrash, getTrashCount } from '../services/trash-service.js?v=5';
-import { initTrashView } from './trash-view.js?v=5';
+import { addToTrash, getTrashCount, restoreFromTrash } from '../services/trash-service.js?v=5';
+import { initTrashView } from './trash-view.js?v=6';
 import { showBatchEditDialog } from './batch-edit-dialog.js?v=5';
 import { showBatchActionBar, hideBatchActionBar, updateBatchCount } from './batch-action-bar.js?v=5';
 import { showFullTableView } from './full-table-view.js?v=5';
@@ -41,6 +41,9 @@ const FALLBACKS = {
   'locationEditor.notLoaded': { en: 'The shelf table is not loaded, so nothing was saved. Reload the page and try again.', he: 'טבלת המדפים לא נטענה, ולכן דבר לא נשמר. יש לרענן את הדף ולנסות שוב.' },
   'locationEditor.alreadyInTable': { en: 'This location is already in the table', he: 'המיקום הזה כבר נמצא בטבלה' },
   'locationEditor.rowGone': { en: 'This location is no longer in the table', he: 'המיקום הזה כבר אינו בטבלה' },
+  'locationEditor.badShelf': { en: 'Not saved. Location {range}: shelf "{shelf}" is not on the map of floor {floor}.', he: 'לא נשמר. מיקום {range}: המדף "{shelf}" לא נמצא במפה של קומה {floor}.' },
+  'locationEditor.badFloor': { en: 'Not saved. Location {range}: the floor is missing or wrong.', he: 'לא נשמר. מיקום {range}: הקומה חסרה או שגויה.' },
+  'locationEditor.moreProblems': { en: 'Locations with a problem: {count}.', he: 'מיקומים עם בעיה: {count}.' },
   'locationEditor.addLocation': { en: 'Add Location', he: 'הוסף מיקום' },
   'locationEditor.viewTrash': { en: 'Trash', he: 'סל מחזור' },
   'locationEditor.backToSearch': { en: 'Back to Search', he: 'חזרה לחיפוש' },
@@ -241,7 +244,7 @@ async function fetchTable() {
     if (!olderThanOurSave) {
       const rows = parseCSV(text);
       if (rows.length === 0) throw new Error(t('locationEditor.error'));
-      csvData = rows;
+      csvData = keepRowIds(rows, csvData);
       // The old results and ticks point at positions in the previous table.
       filteredData = [];
       clearSelections();
@@ -432,22 +435,25 @@ function switchView(view) {
 }
 
 /**
- * Handle restored item from trash
- * @param {Object} row - Restored row data
+ * Put a row from the trash back in the table
+ * @param {Object} row - Row data from the trash
+ * @param {string} trashId - Its place in the trash
  */
-async function handleRestoredItem(row) {
+async function handleRestoredItem(row, trashId) {
   // #291 review: restores run one at a time (Restore All starts several), each
-  // adding to the table as last saved. A failed restore goes back to the trash.
+  // adding to the table as last saved. The row leaves the trash only once it is
+  // in the saved table, so closing the page in between loses nothing.
   const { _index, ...clean } = row;
   try {
-    // #291 review: before the save worked, deleted rows went to the trash but
-    // stayed in the table. Restoring one of those must not add it again.
+    // Before the save worked, deleted rows went to the trash but stayed in the
+    // table. Restoring one of those must not add it again.
     let added = false;
     await commitTable(rows => {
-      if (rows.some(r => sameLocation(r, clean))) return null;
+      if (rows.some(r => contentKey(r) === contentKey(clean))) return null;
       added = true;
       return [...rows, clean];
     });
+    restoreFromTrash(trashId);
     if (!added) {
       showToast(t('locationEditor.alreadyInTable'), 'info');
       return;
@@ -458,7 +464,6 @@ async function handleRestoredItem(row) {
     }));
   } catch (error) {
     console.error('[LocationEditor] Failed to restore item:', error);
-    addToTrash(clean, csvData.length, getCurrentUsername());
     reportError(error);
   }
 }
@@ -605,8 +610,12 @@ async function handleEditLocation(event) {
       allRows: csvData,
       onSave: async (updatedRow) => {
         await commitTable(rows => {
-          const at = positionOf(rows, id);
-          rows[at] = { ...updatedRow, [ROW_ID]: id };
+          // Only what the user changed: an earlier save may have changed the
+          // rest of this row since the dialog opened.
+          const target = rows[positionOf(rows, id)];
+          Object.keys(updatedRow).forEach(key => {
+            if (key !== '_index' && (updatedRow[key] ?? '') !== (row?.[key] ?? '')) target[key] = updatedRow[key];
+          });
           return rows;
         });
       }
@@ -638,11 +647,12 @@ async function handleDeleteLocation(event) {
     if (result && result.confirmed) {
       // #291 review: the row leaves the table and goes to the trash only
       // after the server accepts the save.
+      let removed;
       await commitTable(rows => {
-        rows.splice(positionOf(rows, id), 1);
+        [removed] = rows.splice(positionOf(rows, id), 1);
         return rows;
       });
-      addToTrash(row, index, getCurrentUsername());
+      addToTrash(removed, index, getCurrentUsername());
       rerunSearch();
 
       document.dispatchEvent(new CustomEvent('locationDeleted', {
@@ -707,11 +717,23 @@ function positionOf(rows, id) {
   return at;
 }
 
-/** Whether two rows hold the same location, field by field. */
-function sameLocation(a, b) {
-  return [...new Set([...Object.keys(a), ...Object.keys(b)])]
-    .filter(k => k !== '_index')
-    .every(k => (a[k] ?? '') === (b[k] ?? ''));
+/** A row's content as text, to tell whether two rows hold the same location. */
+function contentKey(row) {
+  return JSON.stringify(Object.keys(row).filter(k => k !== '_index' && row[k]).sort().map(k => [k, row[k]]));
+}
+
+/**
+ * #291 review: after a reload, rows that did not change keep their identity,
+ * so a dialog opened before the reload can still save.
+ */
+function keepRowIds(rows, previous) {
+  const ids = new Map();
+  previous.forEach(r => {
+    const key = contentKey(r);
+    ids.set(key, [...(ids.get(key) || []), r[ROW_ID]]);
+  });
+  rows.forEach(r => { r[ROW_ID] = ids.get(contentKey(r))?.shift() ?? r[ROW_ID]; });
+  return rows;
 }
 
 /** Show the current search again on the table as last saved. */
@@ -727,6 +749,20 @@ function reportError(error) {
   document.dispatchEvent(new CustomEvent('locationError', {
     detail: { message: error.message }
   }));
+}
+
+/** What a refusal for a bad shelf or floor means, in words, or '' for others. */
+function shelfProblem(errors, rows) {
+  const first = Array.isArray(errors) ? errors[0] : null;
+  if (!first?.type) return '';
+  const row = rows[first.rowIndex] || {};
+  const message = t(first.type === 'invalid-floor' ? 'locationEditor.badFloor' : 'locationEditor.badShelf')
+    .replace('{range}', () => `${row.rangeStart || ''} - ${row.rangeEnd || ''}`)
+    .replace('{shelf}', () => first.svgCode ?? '')
+    .replace('{floor}', () => first.floor ?? '');
+  return errors.length > 1
+    ? `${message} ${t('locationEditor.moreProblems').replace('{count}', errors.length)}`
+    : message;
 }
 
 /**
@@ -749,7 +785,10 @@ async function putCsv(rows) {
 
   if (!response.ok) {
     let serverMsg = '';
-    try { const body = await response.json(); serverMsg = body?.error || body?.message || ''; } catch (_) { /* non-JSON body */ }
+    try {
+      const body = await response.json();
+      serverMsg = shelfProblem(body?.errors, rows) || body?.error || body?.message || '';
+    } catch (_) { /* non-JSON body */ }
     throw new Error(serverMsg || `HTTP error! status: ${response.status}`);
   }
 
@@ -776,9 +815,10 @@ function convertToCSV(data) {
 
   data.forEach(row => {
     const values = headers.map(header => {
-      const value = row[header] ?? '';
-      // Escape quotes and wrap in quotes if contains comma, quote, or newline
-      if (value.includes(',') || value.includes('"') || value.includes('\n')) {
+      // One line per location: the server reads every line break as a new row.
+      const value = String(row[header] ?? '').replace(/\s*[\r\n]+\s*/g, ' ');
+      // Escape quotes and wrap in quotes if contains comma or quote
+      if (value.includes(',') || value.includes('"')) {
         return `"${value.replace(/"/g, '""')}"`;
       }
       return value;
@@ -1047,6 +1087,7 @@ function handleSelectionChange() {
       onClear: handleClearSelection,
       onSelectAll: handleSelectAll
     });
+    applyRoleBasedUI(); // batch delete is for administrators
   } else {
     hideBatchActionBar();
   }
@@ -1136,7 +1177,7 @@ async function handleBatchEdit() {
  * Handle batch delete from batch action bar
  */
 async function handleBatchDelete() {
-  if (selectedRows.size === 0) return;
+  if (selectedRows.size === 0 || !isAdmin()) return;
 
   const count = selectedRows.size;
   const locale = i18n.getLocale() || 'en';

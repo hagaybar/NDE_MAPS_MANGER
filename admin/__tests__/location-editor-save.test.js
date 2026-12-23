@@ -32,6 +32,9 @@ describe('Location Editor saves (#291)', () => {
   let collectionsShown;
   let toasts;
   let loadCall;
+  let role; // the signed-in user's role
+  let dialogChange; // what the user changes in the edit dialog
+  let dialogOpen; // a promise that keeps the edit dialog open; null = saves at once
   let tableReply; // what the next loads of mapping.csv answer; null = LINES
   let initLocationEditor;
 
@@ -62,7 +65,9 @@ describe('Location Editor saves (#291)', () => {
     global.confirm = () => true;
 
     jest.unstable_mockModule('../auth-guard.js', () => ({
-      __esModule: true, default: {}, isAdmin: () => true, applyRoleBasedUI: () => {},
+      __esModule: true, default: {}, isAdmin: () => role === 'admin',
+      applyRoleBasedUI: () => document.querySelectorAll('[data-role-required="admin"]')
+        .forEach((el) => { el.style.display = role === 'admin' ? '' : 'none'; }),
     }));
     jest.unstable_mockModule('../app.js', () => ({
       getAuthHeaders: () => ({ Authorization: 'Bearer signed-in-token' }),
@@ -75,7 +80,8 @@ describe('Location Editor saves (#291)', () => {
     jest.unstable_mockModule('../components/edit-location-dialog.js', () => ({
       setCollections: (c) => { collectionsShown = c; },
       showEditLocationDialog: async ({ row, onSave }) => {
-        const updated = { ...row, description: 'edited' };
+        const updated = { ...row, ...dialogChange };
+        if (dialogOpen) await dialogOpen;
         delete updated._index;
         await onSave(updated, false);
         return { success: true, row: updated };
@@ -89,7 +95,7 @@ describe('Location Editor saves (#291)', () => {
     loadCall = fetchSpy.mock.calls.find(([u]) => String(u).endsWith('mapping.csv'));
   });
 
-  beforeEach(() => { fetchSpy.mockClear(); toasts.length = 0; tableReply = null; });
+  beforeEach(() => { fetchSpy.mockClear(); toasts.length = 0; tableReply = null; role = 'admin'; dialogChange = { description: 'edited' }; dialogOpen = null; });
 
   async function flush(ms = 0) {
     for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
@@ -382,5 +388,99 @@ describe('Location Editor saves (#291)', () => {
     await flush(20);
     const box = document.querySelector('.row-checkbox');
     expect(box.dataset.index).toBe('1');
+  });
+
+  // --- Code review round 3 of PR 293 ---
+
+  async function sendFirst(action) { // the save is on its way, not yet answered
+    action();
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    expect(puts()).toHaveLength(1);
+  }
+
+  test('an edit opened while another save of the same row is on its way keeps both changes', async () => {
+    await freshPage();
+    dialogChange = { notes: 'first' };
+    await sendFirst(() => editRow(1, LINES[1]));
+    dialogChange = { description: 'second' };
+    editRow(1, LINES[1]);
+    await flush(40);
+    const line = lineWith(savedCsv(puts()[1]), 'CC_1');
+    expect(line).toContain('first');
+    expect(line).toContain('second');
+  });
+
+  test('the trash keeps the row as it was when it left the table', async () => {
+    await freshPage();
+    dialogChange = { notes: 'first' };
+    await sendFirst(() => editRow(1, LINES[1]));
+    deleteRow(1, LINES[1]);
+    await flush(40);
+    expect(JSON.parse(localStorage.getItem('primo_maps_trash'))[0].row.notes).toBe('first');
+  });
+
+  test('a row being restored stays in the trash until its save is accepted', async () => {
+    await freshPage();
+    deleteRow(0, LINES[0]);
+    await flush(20);
+    await openTrash();
+    await sendFirst(() => document.querySelector('[data-testid="restore-all-button"]').click());
+    expect(trashCount()).toBe(1);
+    await flush(20);
+    expect(trashCount()).toBe(0);
+  });
+
+  test('an editor who ticks a row is not offered the administrators\' batch delete', async () => {
+    role = 'editor';
+    await freshPage();
+    search('TAU');
+    const box = document.querySelector('.row-checkbox');
+    box.checked = true;
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+    const button = document.querySelector('[data-testid="batch-delete-btn"]');
+    expect(button.style.display).toBe('none');
+    button.click();
+    await flush(20);
+    expect(puts()).toHaveLength(0);
+  });
+
+  test('a save refused for a bad shelf names the location, the shelf and the floor', async () => {
+    await freshPage();
+    putReplies.push({ ok: false, status: 422, json: () => Promise.resolve({
+      error: 'Bundle invariant violation',
+      errors: [
+        { rowIndex: 2, svgCode: 'CD_2', floor: 0, type: 'shelf-not-found' },
+        { rowIndex: 3, svgCode: 'CE_3', floor: '', type: 'invalid-floor' },
+      ],
+    }) });
+    deleteRow(0, LINES[0]);
+    await flush(20);
+    // Row 2 of what was sent is CE_3 (300-399), since row 0 was removed.
+    expect(toasts).toHaveLength(1);
+    expect(toasts[0].message).toContain('300 - 399');
+    expect(toasts[0].message).toContain('CD_2');
+    expect(toasts[0].message).not.toContain('Bundle');
+  });
+
+  test('a line break typed in the notes is saved as a space, one line per location', async () => {
+    await freshPage();
+    dialogChange = { notes: 'line one\nline two' };
+    editRow(1, LINES[1]);
+    await flush(20);
+    const csv = savedCsv(puts()[0]);
+    expect(lineWith(csv, 'CC_1')).toContain('line one line two');
+    expect(csv.split('\n')).toHaveLength(5);
+  });
+
+  test('an edit opened before the table reloads can still be saved', async () => {
+    await freshPage();
+    let save;
+    dialogOpen = new Promise((r) => { save = r; });
+    editRow(1, LINES[1]);
+    await freshPage();
+    save();
+    await flush(20);
+    expect(puts()).toHaveLength(1);
+    expect(lineWith(savedCsv(puts()[0]), 'CC_1')).toContain('edited');
   });
 });

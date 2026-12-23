@@ -327,7 +327,10 @@
     "backToSearch": "Back to Search",
     "notLoaded": "The shelf table is not loaded, so nothing was saved. Reload the page and try again.",
     "alreadyInTable": "This location is already in the table",
-    "rowGone": "This location is no longer in the table"
+    "rowGone": "This location is no longer in the table",
+    "badShelf": "Not saved. Location {range}: shelf \"{shelf}\" is not on the map of floor {floor}.",
+    "badFloor": "Not saved. Location {range}: the floor is missing or wrong.",
+    "moreProblems": "Locations with a problem: {count}."
   },
   "deleteDialog": {
     "deleteLocation": "Delete Location",

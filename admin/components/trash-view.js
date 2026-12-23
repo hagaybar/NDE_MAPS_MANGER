@@ -2,10 +2,8 @@
 import i18n from '../i18n.js?v=5';
 import {
   getTrashItems,
-  restoreFromTrash,
   permanentlyDelete,
   emptyTrash,
-  restoreAll,
   getDaysRemaining,
   formatDeletedDate
 } from '../services/trash-service.js?v=5';
@@ -88,7 +86,7 @@ function getCollectionName(row) {
  * Initialize the trash view
  * @param {HTMLElement} container - Container element
  * @param {Object} options - Options
- * @param {Function} options.onRestore - Callback when item is restored
+ * @param {Function} options.onRestore - Called with (row, trashId) to restore a row; it removes the item from the trash once saved
  */
 export function initTrashView(container, options = {}) {
   if (!container) {
@@ -273,10 +271,11 @@ function setupTrashEventHandlers(container, onRestore) {
   container.querySelectorAll('[data-testid="restore-button"]').forEach(btn => {
     btn.addEventListener('click', () => {
       const trashId = btn.dataset.trashId;
-      const restoredRow = restoreFromTrash(trashId);
+      const item = getTrashItems().find(i => i.id === trashId);
 
-      if (restoredRow && typeof onRestore === 'function') {
-        onRestore(restoredRow);
+      // #291 review: the callback takes the item out of the trash once saved.
+      if (item && typeof onRestore === 'function') {
+        onRestore(item.row, item.id);
       }
     });
   });
@@ -297,10 +296,8 @@ function setupTrashEventHandlers(container, onRestore) {
   const restoreAllBtn = container.querySelector('[data-testid="restore-all-button"]');
   if (restoreAllBtn) {
     restoreAllBtn.addEventListener('click', () => {
-      const restoredRows = restoreAll();
-
       if (typeof onRestore === 'function') {
-        restoredRows.forEach(row => onRestore(row));
+        getTrashItems().forEach(item => onRestore(item.row, item.id));
       }
     });
   }
