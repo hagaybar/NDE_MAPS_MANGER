@@ -346,3 +346,59 @@ describe('putCsv — editor ranges compare call numbers by size (#241)', () => {
     expect(dataPuts.length).toBe(0);
   });
 });
+
+describe('putCsv — a limited editor and look-alike rows (#300)', () => {
+  // Two different shelves of another room share collection, floor and range,
+  // as dozens of rows in the real table do.
+  const mine = 'Lib,LibHe,MINE,שלי,100,110,CB_0,d,d,0,1 A,1 א,,';
+  const twinA = 'Lib,LibHe,OTHER,אחר,930.5,930.5,CB_0,d,d,0,12 A,12 א,,';
+  const twinB = 'Lib,LibHe,OTHER,אחר,930.5,930.5,CB_0,d,d,0,12 B,12 ב,,';
+  const same = 'Lib,LibHe,OTHER,אחר,940,950,CB_0,d,d,0,13 A,13 א,,';
+  const before = [mine, twinA, twinB, same, same];
+
+  async function saveAsLimitedEditor(rows) {
+    const auth = await import('../auth-middleware.mjs');
+    auth.validateToken.mockResolvedValueOnce({
+      isValid: true,
+      user: {
+        username: 'test-editor', email: 'editor@example.com', sub: 'sub-ed', role: 'editor',
+        allowedRanges: { enabled: true, filterGroups: [{ collections: ['MINE'], floors: [], callNumberRanges: [] }] },
+      },
+    });
+    s3Mock
+      .on(GetObjectCommand, { Key: 'data/mapping.csv' })
+      .resolves({ Body: transformableStream([HEADER_LINE, ...before].join('\n')) });
+    const res = await handler(makeEvent([HEADER_LINE, ...rows].join('\n'), 'editor-token'));
+    const written = s3Mock
+      .commandCalls(PutObjectCommand)
+      .filter((c) => c.args[0].input.Key === 'data/mapping.csv')
+      .map((c) => c.args[0].input.Body);
+    return { status: res.statusCode, written };
+  }
+
+  test.each([
+    ['changes the range of a row', [mine.replace('110', '109'), twinA, twinB, same, same]],
+    ['changes the label of a row', [mine.replace('1 A', '1 A new'), twinA, twinB, same, same]],
+    ['adds a row', [mine, mine.replace('100,110', '111,120'), twinA, twinB, same, same]],
+    ['deletes a row', [twinA, twinB, same, same]],
+  ])('in their own area: %s → saved', async (_what, rows) => {
+    const { status, written } = await saveAsLimitedEditor(rows);
+    expect(status).toBe(200);
+    expect(written).toEqual([[HEADER_LINE, ...rows].join('\n')]);
+  });
+
+  test.each([
+    ['changes the first look-alike', [mine, twinA.replace('12 A', '12 X'), twinB, same, same]],
+    ['changes the last look-alike', [mine, twinA, twinB.replace('12 B', '12 X'), same, same]],
+    ['deletes one look-alike', [mine, twinA, same, same]],
+    ['deletes one of two identical rows', [mine, twinA, twinB, same]],
+    ['adds a copy of an existing row', [mine, twinA, twinB, same, same, same]],
+    ['replaces one look-alike with a copy of the other', [mine, twinA, twinA, same, same]],
+    ['moves their own row into the other area', [mine.replace('MINE', 'OTHER'), twinA, twinB, same, same]],
+    ['takes over a row of the other area', [mine, twinA.replace('OTHER', 'MINE'), twinB, same, same]],
+  ])('outside their area: %s → refused, nothing written', async (_what, rows) => {
+    const { status, written } = await saveAsLimitedEditor(rows);
+    expect(status).toBe(403);
+    expect(written).toEqual([]);
+  });
+});
