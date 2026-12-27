@@ -402,3 +402,68 @@ describe('putCsv — a limited editor and look-alike rows (#300)', () => {
     expect(written).toEqual([]);
   });
 });
+
+describe('putCsv — a save made from an outdated table (#303)', () => {
+  const row = 'Lib,LibHe,Coll,CollHe,000,999,CB_0,,,0,,,,';
+  const csv = `${HEADER_LINE}\n${row}`;
+
+  function tableIsNow(version) {
+    s3Mock
+      .on(GetObjectCommand, { Key: 'data/mapping.csv' })
+      .resolves({ Body: transformableStream(`${HEADER_LINE}\n`), ETag: `"${version}"` });
+  }
+  function save(baseVersion) {
+    const event = makeEvent(csv);
+    event.body = JSON.stringify({ ...JSON.parse(event.body), baseVersion });
+    return handler(event);
+  }
+  const puts = () => s3Mock.commandCalls(PutObjectCommand).map((c) => c.args[0].input);
+
+  test('is refused with 409, and neither the table nor a version is written', async () => {
+    tableIsNow('newer');
+    const res = await save('older');
+    expect(res.statusCode).toBe(409);
+    expect(JSON.parse(res.body).code).toBe('TABLE_CHANGED');
+    expect(res.headers['Access-Control-Allow-Origin']).toBe('*');
+    expect(puts()).toEqual([]);
+  });
+
+  test('a save made from the current table is stored, and says which version it became', async () => {
+    tableIsNow('current');
+    s3Mock.on(PutObjectCommand, { Key: 'data/mapping.csv' }).resolves({ ETag: '"next"' });
+    const res = await save('current');
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.body).tableVersion).toBe('next');
+    expect(puts().filter((p) => p.Key === 'data/mapping.csv').map((p) => p.Body)).toEqual([csv]);
+  });
+
+  test('a colleague who saves in the same instant is not overwritten: 409', async () => {
+    tableIsNow('current');
+    // Storage itself refuses the write when the table is no longer that version.
+    s3Mock.on(PutObjectCommand, { Key: 'data/mapping.csv' }).callsFake((input) => {
+      if (input.IfMatch === '"current"') {
+        throw Object.assign(new Error('At least one of the pre-conditions you specified did not hold'), { name: 'PreconditionFailed' });
+      }
+      return {};
+    });
+    const res = await save('current');
+    expect(res.statusCode).toBe(409);
+    expect(JSON.parse(res.body).code).toBe('TABLE_CHANGED');
+  });
+
+  test('when the current table cannot be read, the save is not written blindly', async () => {
+    s3Mock.on(GetObjectCommand, { Key: 'data/mapping.csv' }).rejects(Object.assign(new Error('slow down'), { name: 'SlowDown' }));
+    const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await save('current');
+    errSpy.mockRestore();
+    expect(res.statusCode).toBe(500);
+    expect(puts()).toEqual([]);
+  });
+
+  test('a screen that does not say which version it started from saves as before', async () => {
+    tableIsNow('newer');
+    const res = await handler(makeEvent(csv));
+    expect(res.statusCode).toBe(200);
+    expect(puts().filter((p) => p.Key === 'data/mapping.csv')).toHaveLength(1);
+  });
+});

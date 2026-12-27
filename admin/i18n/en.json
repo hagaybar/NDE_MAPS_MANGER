@@ -467,6 +467,7 @@
     "discard": "Undo my changes",
     "save": "Save",
     "addRange": "+ Add another entry",
+    "tableChanged": "Not saved: the table was changed after you opened this screen. Press \"Undo my changes\" to load the latest table, then make your change again.",
     "incompleteRange": "Fill in both \"From\" and \"To\" for every entry before saving ({n} incomplete).",
     "move": "Move to another shelf",
     "delete": "Remove",
