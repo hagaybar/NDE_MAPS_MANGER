@@ -800,6 +800,8 @@ async function putCsv(rows) {
     throw new Error(serverMsg || `HTTP error! status: ${response.status}`);
   }
 
+  document.dispatchEvent(new CustomEvent('mapping-saved')); // #303: the Map Editor reloads
+
   // The version file's name carries the server's time of this save:
   // mapping_2026-12-23T10-00-05-500Z_<who>.csv
   const saved = await response.json().catch(() => null);

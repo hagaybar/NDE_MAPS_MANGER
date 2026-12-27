@@ -150,6 +150,27 @@ describe('Location Editor saves (#291)', () => {
     expect(savedCsv(puts()[0])).toContain('CB_0');
   });
 
+  // #303: the Map Editor loads the table again when another screen saved it.
+  test('only an accepted save is announced to the other screens', async () => {
+    let announced = 0;
+    const heard = () => { announced += 1; };
+    document.addEventListener('mapping-saved', heard);
+    const edit = () => document.dispatchEvent(new CustomEvent('locationEdit', { detail: { index: 3, row: { ...rowOf(LINES[3]), _index: 3 } } }));
+    try {
+      putReplies.push(REFUSED('not allowed', 403));
+      edit();
+      await flush(20);
+      expect(puts()).toHaveLength(1);
+      expect(announced).toBe(0);
+      edit();
+      await flush(20);
+      expect(puts()).toHaveLength(2);
+      expect(announced).toBe(1);
+    } finally {
+      document.removeEventListener('mapping-saved', heard);
+    }
+  });
+
   test('deleting a location saves the table without that row and moves it to the trash', async () => {
     deleteRow(0, LINES[0]);
     await flush(20);
