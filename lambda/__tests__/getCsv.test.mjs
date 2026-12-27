@@ -273,3 +273,14 @@ describe('Jest Setup Verification', () => {
     expect(result).toBe('success');
   });
 });
+
+describe('getCsv — says which version of the table it handed out (#303)', () => {
+  test('the version header matches the stored table and the browser may read it', async () => {
+    s3Mock.on(GetObjectCommand).resolves({ Body: createMockStream('a,b\n1,2'), ETag: '"abc123"' });
+    const res = await handler({ httpMethod: 'GET', headers: { Authorization: 'Bearer t' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['X-Table-Version']).toBe('abc123');
+    expect(res.headers['Access-Control-Expose-Headers']).toContain('X-Table-Version');
+    expect(res.headers['Cache-Control']).toBe('no-store');
+  });
+});
