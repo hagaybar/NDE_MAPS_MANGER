@@ -8,7 +8,8 @@ const s3 = new S3Client({ region: 'us-east-1' });
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization'
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  'Access-Control-Expose-Headers': 'X-Table-Version'
 };
 
 export const handler = async (event) => {
@@ -49,7 +50,10 @@ export const handler = async (event) => {
       statusCode: 200,
       headers: {
         ...CORS_HEADERS,
-        'Content-Type': 'text/csv; charset=utf-8'
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Cache-Control': 'no-store',
+        // #303: a screen sends this back with its save (putCsv `baseVersion`).
+        'X-Table-Version': (response.ETag || '').replace(/"/g, '')
       },
       body: csvContent
     };

@@ -346,3 +346,124 @@ describe('putCsv — editor ranges compare call numbers by size (#241)', () => {
     expect(dataPuts.length).toBe(0);
   });
 });
+
+describe('putCsv — a limited editor and look-alike rows (#300)', () => {
+  // Two different shelves of another room share collection, floor and range,
+  // as dozens of rows in the real table do.
+  const mine = 'Lib,LibHe,MINE,שלי,100,110,CB_0,d,d,0,1 A,1 א,,';
+  const twinA = 'Lib,LibHe,OTHER,אחר,930.5,930.5,CB_0,d,d,0,12 A,12 א,,';
+  const twinB = 'Lib,LibHe,OTHER,אחר,930.5,930.5,CB_0,d,d,0,12 B,12 ב,,';
+  const same = 'Lib,LibHe,OTHER,אחר,940,950,CB_0,d,d,0,13 A,13 א,,';
+  const before = [mine, twinA, twinB, same, same];
+
+  async function saveAsLimitedEditor(rows) {
+    const auth = await import('../auth-middleware.mjs');
+    auth.validateToken.mockResolvedValueOnce({
+      isValid: true,
+      user: {
+        username: 'test-editor', email: 'editor@example.com', sub: 'sub-ed', role: 'editor',
+        allowedRanges: { enabled: true, filterGroups: [{ collections: ['MINE'], floors: [], callNumberRanges: [] }] },
+      },
+    });
+    s3Mock
+      .on(GetObjectCommand, { Key: 'data/mapping.csv' })
+      .resolves({ Body: transformableStream([HEADER_LINE, ...before].join('\n')) });
+    const res = await handler(makeEvent([HEADER_LINE, ...rows].join('\n'), 'editor-token'));
+    const written = s3Mock
+      .commandCalls(PutObjectCommand)
+      .filter((c) => c.args[0].input.Key === 'data/mapping.csv')
+      .map((c) => c.args[0].input.Body);
+    return { status: res.statusCode, written };
+  }
+
+  test.each([
+    ['changes the range of a row', [mine.replace('110', '109'), twinA, twinB, same, same]],
+    ['changes the label of a row', [mine.replace('1 A', '1 A new'), twinA, twinB, same, same]],
+    ['adds a row', [mine, mine.replace('100,110', '111,120'), twinA, twinB, same, same]],
+    ['deletes a row', [twinA, twinB, same, same]],
+  ])('in their own area: %s → saved', async (_what, rows) => {
+    const { status, written } = await saveAsLimitedEditor(rows);
+    expect(status).toBe(200);
+    expect(written).toEqual([[HEADER_LINE, ...rows].join('\n')]);
+  });
+
+  test.each([
+    ['changes the first look-alike', [mine, twinA.replace('12 A', '12 X'), twinB, same, same]],
+    ['changes the last look-alike', [mine, twinA, twinB.replace('12 B', '12 X'), same, same]],
+    ['deletes one look-alike', [mine, twinA, same, same]],
+    ['deletes one of two identical rows', [mine, twinA, twinB, same]],
+    ['adds a copy of an existing row', [mine, twinA, twinB, same, same, same]],
+    ['replaces one look-alike with a copy of the other', [mine, twinA, twinA, same, same]],
+    ['moves their own row into the other area', [mine.replace('MINE', 'OTHER'), twinA, twinB, same, same]],
+    ['takes over a row of the other area', [mine, twinA.replace('OTHER', 'MINE'), twinB, same, same]],
+  ])('outside their area: %s → refused, nothing written', async (_what, rows) => {
+    const { status, written } = await saveAsLimitedEditor(rows);
+    expect(status).toBe(403);
+    expect(written).toEqual([]);
+  });
+});
+
+describe('putCsv — a save made from an outdated table (#303)', () => {
+  const row = 'Lib,LibHe,Coll,CollHe,000,999,CB_0,,,0,,,,';
+  const csv = `${HEADER_LINE}\n${row}`;
+
+  function tableIsNow(version) {
+    s3Mock
+      .on(GetObjectCommand, { Key: 'data/mapping.csv' })
+      .resolves({ Body: transformableStream(`${HEADER_LINE}\n`), ETag: `"${version}"` });
+  }
+  function save(baseVersion) {
+    const event = makeEvent(csv);
+    event.body = JSON.stringify({ ...JSON.parse(event.body), baseVersion });
+    return handler(event);
+  }
+  const puts = () => s3Mock.commandCalls(PutObjectCommand).map((c) => c.args[0].input);
+
+  test('is refused with 409, and neither the table nor a version is written', async () => {
+    tableIsNow('newer');
+    const res = await save('older');
+    expect(res.statusCode).toBe(409);
+    expect(JSON.parse(res.body).code).toBe('TABLE_CHANGED');
+    expect(res.headers['Access-Control-Allow-Origin']).toBe('*');
+    expect(puts()).toEqual([]);
+  });
+
+  test('a save made from the current table is stored, and says which version it became', async () => {
+    tableIsNow('current');
+    s3Mock.on(PutObjectCommand, { Key: 'data/mapping.csv' }).resolves({ ETag: '"next"' });
+    const res = await save('current');
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.body).tableVersion).toBe('next');
+    expect(puts().filter((p) => p.Key === 'data/mapping.csv').map((p) => p.Body)).toEqual([csv]);
+  });
+
+  test('a colleague who saves in the same instant is not overwritten: 409', async () => {
+    tableIsNow('current');
+    // Storage itself refuses the write when the table is no longer that version.
+    s3Mock.on(PutObjectCommand, { Key: 'data/mapping.csv' }).callsFake((input) => {
+      if (input.IfMatch === '"current"') {
+        throw Object.assign(new Error('At least one of the pre-conditions you specified did not hold'), { name: 'PreconditionFailed' });
+      }
+      return {};
+    });
+    const res = await save('current');
+    expect(res.statusCode).toBe(409);
+    expect(JSON.parse(res.body).code).toBe('TABLE_CHANGED');
+  });
+
+  test('when the current table cannot be read, the save is not written blindly', async () => {
+    s3Mock.on(GetObjectCommand, { Key: 'data/mapping.csv' }).rejects(Object.assign(new Error('slow down'), { name: 'SlowDown' }));
+    const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await save('current');
+    errSpy.mockRestore();
+    expect(res.statusCode).toBe(500);
+    expect(puts()).toEqual([]);
+  });
+
+  test('a screen that does not say which version it started from saves as before', async () => {
+    tableIsNow('newer');
+    const res = await handler(makeEvent(csv));
+    expect(res.statusCode).toBe(200);
+    expect(puts().filter((p) => p.Key === 'data/mapping.csv')).toHaveLength(1);
+  });
+});

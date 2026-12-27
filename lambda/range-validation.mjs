@@ -487,83 +487,70 @@ export function deserializeRangeConfig(jsonString) {
  * @returns {{ valid: boolean, violations: Object[] }} Validation result
  */
 export function validateEditsAgainstRange(originalRows, newRows, rangeConfig) {
+  // Rows have no id, and different shelves can share collection, floor and
+  // range (#300). So compare whole rows and count them: every row that has an
+  // identical partner on the other side is unchanged; only the rest are edits.
+  const contentKey = (row) =>
+    JSON.stringify(Object.keys(row).filter((k) => row[k]).sort().map((k) => [k, row[k]]));
+  const locationKey = (row) =>
+    JSON.stringify([row.collectionName || '', row.floor || '', row.rangeStart || '', row.rangeEnd || '']);
+
+  const unmatched = new Map();
+  originalRows.forEach((row, rowIndex) => {
+    const key = contentKey(row);
+    if (!unmatched.has(key)) unmatched.set(key, []);
+    unmatched.get(key).push({ row, rowIndex });
+  });
+
+  const written = [];
+  newRows.forEach((row, rowIndex) => {
+    const partners = unmatched.get(contentKey(row));
+    if (partners && partners.length > 0) {
+      partners.shift();
+    } else {
+      written.push({ row, rowIndex });
+    }
+  });
+  const gone = [...unmatched.values()].flat();
+
+  // Both sides of an edit must lie inside the range: the row as it was and the
+  // row as it becomes. Otherwise a row could be moved into or out of the range.
+  const forbiddenGone = gone.filter(({ row }) => !rowMatchesRange(row, rangeConfig));
+  const forbiddenWritten = written.filter(({ row }) => !rowMatchesRange(row, rangeConfig));
+
+  const describe = (row) =>
+    `collection="${row.collectionName}", floor=${row.floor}, range=${row.rangeStart}-${row.rangeEnd}`;
   const violations = [];
 
-  // Create a map of original rows by a composite key for comparison
-  const createRowKey = (row) => {
-    return `${row.collectionName || ''}|${row.floor || ''}|${row.rangeStart || ''}|${row.rangeEnd || ''}`;
-  };
-
-  const originalRowMap = new Map();
-  originalRows.forEach((row, index) => {
-    originalRowMap.set(createRowKey(row), { row, index });
+  forbiddenWritten.forEach(({ row, rowIndex }) => {
+    // Same place before and after: report one modified row, not an add and a delete.
+    const at = forbiddenGone.findIndex((g) => locationKey(g.row) === locationKey(row));
+    if (at === -1) {
+      violations.push({
+        type: 'ADD',
+        rowIndex,
+        row,
+        message: `Cannot add row outside your assigned range: ${describe(row)}`
+      });
+      return;
+    }
+    const [{ row: originalRow }] = forbiddenGone.splice(at, 1);
+    violations.push({
+      type: 'MODIFY',
+      rowIndex,
+      row,
+      originalRow,
+      message: `Cannot modify row outside your assigned range: ${describe(row)}`
+    });
   });
 
-  const newRowMap = new Map();
-  newRows.forEach((row, index) => {
-    newRowMap.set(createRowKey(row), { row, index });
-  });
-
-  // Find added rows (in new but not in original)
-  newRows.forEach((newRow, newIndex) => {
-    const key = createRowKey(newRow);
-    if (!originalRowMap.has(key)) {
-      // This is a new row - check if within range
-      if (!rowMatchesRange(newRow, rangeConfig)) {
-        violations.push({
-          type: 'ADD',
-          rowIndex: newIndex,
-          row: newRow,
-          message: `Cannot add row outside your assigned range: collection="${newRow.collectionName}", floor=${newRow.floor}, range=${newRow.rangeStart}-${newRow.rangeEnd}`
-        });
-      }
-    }
-  });
-
-  // Find deleted rows (in original but not in new)
-  originalRows.forEach((origRow, origIndex) => {
-    const key = createRowKey(origRow);
-    if (!newRowMap.has(key)) {
-      // This row was deleted - check if within range
-      if (!rowMatchesRange(origRow, rangeConfig)) {
-        violations.push({
-          type: 'DELETE',
-          rowIndex: origIndex,
-          row: origRow,
-          message: `Cannot delete row outside your assigned range: collection="${origRow.collectionName}", floor=${origRow.floor}, range=${origRow.rangeStart}-${origRow.rangeEnd}`
-        });
-      }
-    }
-  });
-
-  // Find modified rows by comparing all fields
-  const compareRows = (row1, row2) => {
-    const keys = new Set([...Object.keys(row1), ...Object.keys(row2)]);
-    for (const key of keys) {
-      if ((row1[key] || '') !== (row2[key] || '')) {
-        return false;
-      }
-    }
-    return true;
-  };
-
-  // Check each new row to see if it's a modification of an existing row
-  newRows.forEach((newRow, newIndex) => {
-    const key = createRowKey(newRow);
-    const originalEntry = originalRowMap.get(key);
-
-    if (originalEntry && !compareRows(originalEntry.row, newRow)) {
-      // Row was modified - check if within range
-      if (!rowMatchesRange(newRow, rangeConfig)) {
-        violations.push({
-          type: 'MODIFY',
-          rowIndex: newIndex,
-          row: newRow,
-          originalRow: originalEntry.row,
-          message: `Cannot modify row outside your assigned range: collection="${newRow.collectionName}", floor=${newRow.floor}, range=${newRow.rangeStart}-${newRow.rangeEnd}`
-        });
-      }
-    }
+  forbiddenGone.forEach(({ row, rowIndex }) => {
+    violations.push({
+      type: 'DELETE',
+      rowIndex,
+      row,
+      message: `Cannot delete row outside your assigned range: ${describe(row)}`
+    });
   });
 
   return {

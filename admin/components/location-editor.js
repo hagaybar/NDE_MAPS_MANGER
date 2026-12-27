@@ -12,7 +12,7 @@ import { showBatchActionBar, hideBatchActionBar, updateBatchCount } from './batc
 import { showFullTableView } from './full-table-view.js?v=5';
 import { initKeyboardShortcuts, registerDefaultShortcuts, cleanupKeyboardShortcuts } from '../services/keyboard-shortcuts.js?v=5';
 import { environment } from '../environment.js?v=2';
-import { getAuthHeaders, getCurrentUsername, showToast } from '../app.js?v=27';
+import { getAuthHeaders, getCurrentUsername, showToast } from '../app.js?v=28';
 
 // Module-level variables
 let csvData = [];

@@ -4,19 +4,19 @@
  */
 
 import i18n from './i18n.js?v=5';
-import { initCSVEditor } from './components/csv-editor.js?v=22';
-import { initSVGManager } from './components/svg-manager.js?v=20';
-import { initVersionHistory } from './components/version-history.js?v=18';
+import { initCSVEditor } from './components/csv-editor.js?v=23';
+import { initSVGManager } from './components/svg-manager.js?v=21';
+import { initVersionHistory } from './components/version-history.js?v=19';
 import { showRestoreDialog, updateRestoreDialog, hideRestoreDialog } from './components/restore-confirm-dialog.js?v=6';
-import { showVersionPreview, hideVersionPreview } from './components/version-preview.js?v=18';
+import { showVersionPreview, hideVersionPreview } from './components/version-preview.js?v=19';
 import authService from './auth-service.js?v=7';
 import authGuard, { isAdmin } from './auth-guard.js?v=8';
 import { initUserMenu } from './components/user-menu.js?v=7';
-import { initUserManagement } from './components/user-management.js?v=18';
+import { initUserManagement } from './components/user-management.js?v=19';
 import { initLocationEditor } from './components/location-editor.js?v=9';
-import { initMapEditor } from './components/map-editor.js?v=19';
+import { initMapEditor } from './components/map-editor.js?v=20';
 import { initSearchBox } from './components/search-box.js?v=5';
-import { initErrorsDashboard } from './components/errors-dashboard.js?v=23';
+import { initErrorsDashboard } from './components/errors-dashboard.js?v=24';
 import logger from './services/logger.js?v=1';
 import { preloadAllFloors } from './services/svg-parser.js';
 import { initDebugConsole } from './components/debug-console.js?v=1';
@@ -321,6 +321,7 @@ async function handleVersionRestore(versionOrId) {
     );
 
     const onRestoreSuccess = () => {
+        document.dispatchEvent(new CustomEvent('mapping-saved')); // #303: the Map Editor reloads
         updateRestoreDialog({
             version: { versionId },
             showSuccess: true

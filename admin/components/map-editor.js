@@ -1,9 +1,9 @@
 import i18n from '../i18n.js?v=5';
 import { applyRoleBasedUI, getPermittedRowIds } from '../auth-guard.js?v=8';
 import { showToast } from './toast.js?v=5';
-import { getAuthHeaders, getCurrentUsername } from '../app.js?v=27';
+import { getAuthHeaders, getCurrentUsername } from '../app.js?v=28';
 import { loadFloorSvg, indexShelvesById, buildRangeCountByShelf, buildKnownSvgCodes } from './map-editor/svg-loader.js?v=11';
-import { fetchMappingCsvText } from './map-editor/csv-loader.js?v=1';
+import { fetchTable } from './map-editor/csv-loader.js?v=2';
 import { buildMapEditorScaffold } from './map-editor/scaffold.js?v=1';
 import { collectionsForFloor } from './map-editor/collections.js?v=1';
 import { installPromoteRefreshListener, getFloorCacheBust } from './map-editor/promote-refresh.js?v=15';
@@ -30,10 +30,51 @@ const STORAGE_KEY_FLOOR = `mapEditor.activeFloor.${DEPLOYMENT_ID}`;
  * Mirrors the CSV-load pattern used by csv-editor.js / location-editor.js
  * (no shared service module exists yet — see deviations note for Task 7).
  */
-async function loadMappingCsv() {
-  // cache:'no-cache' lives in csv-loader.js so it stays testable (#91).
-  const text = await fetchMappingCsvText(CLOUDFRONT_URL);
-  return parseCsv(text);
+async function loadMappingCsv({ askServer }) {
+  // The cache options live in csv-loader.js so they stay testable (#91).
+  const { text, version } = await fetchTable({
+    apiEndpoint: API_ENDPOINT, cloudfrontUrl: CLOUDFRONT_URL, headers: getAuthHeaders(), askServer,
+  });
+  const rows = parseCsv(text).map((row, idx) => ({ ...row, id: row.id || `row-${idx}` }));
+  return { rows, version };
+}
+
+// #303: which version of the table is on screen. Sent with every save, so the
+// server can refuse a save made from an outdated copy.
+let tableLoaded = false;
+let tableVersion;
+let saving = false;
+// Another screen saved the table since the page loaded: the public copy may lag.
+let savedElsewhere = false;
+document.addEventListener('mapping-saved', () => { savedElsewhere = true; });
+
+const hasUnsavedWork = () => saving || isReassignActive() || !!shelfState && shelfState.pendingCount() > 0;
+
+/**
+ * Bring the editor up to date with the stored table (#303). Unsaved changes are
+ * never thrown away: with any pending, the table on screen stays, and the
+ * server decides at save time.
+ */
+async function refreshTable() {
+  if (hasUnsavedWork()) return;
+  let latest;
+  try {
+    latest = await loadMappingCsv({ askServer: true });
+  } catch (err) {
+    console.error('[MapEditor] Failed to reload mapping CSV:', err);
+    return;
+  }
+  // Something may have been typed while the table was on its way.
+  if (hasUnsavedWork()) return;
+  if (tableLoaded && latest.version && latest.version === tableVersion) return;
+  tableLoaded = true;
+  tableVersion = latest.version;
+  allRanges = latest.rows;
+  if (shelfState) {
+    shelfState.commit(allRanges);
+    shelfState.setPermitted(getPermittedRowIds(allRanges));
+  }
+  await loadFloor(loadActiveFloor());
 }
 
 function parseCsv(text) {
@@ -407,7 +448,10 @@ function renderDrawer() {
       onAdd: () => addNewRangeToShelf(locationId),
       onMove: (id) => beginReassign(id, 'move'),
       onDelete: (id) => { shelfState.delete(id); renderDrawer(); },
-      onDiscard: () => { shelfState.revert(); renderDrawer(); refreshConflicts(); },
+      onDiscard: () => {
+        shelfState.revert(); renderDrawer(); refreshConflicts();
+        refreshTable(); // #303: after a refused save, this is how the latest table arrives
+      },
       onSave: () => saveCsv(),
       onSelectShelf: (targetSvgCode) => {
         if (!targetSvgCode || !locationElements.has(targetSvgCode)) return;
@@ -542,12 +586,19 @@ function escapeCSVField(value) {
 }
 
 async function saveCsv() {
+  if (saving) return; // a second press must not send the same save again (#303)
+  if (!tableLoaded) {
+    // #303: only the new entries are here; saving would replace the whole table.
+    showToast(i18n.t('csv.saveError'), 'error');
+    return;
+  }
   // #84: never save an added/edited entry without a call-number range.
   const incomplete = incompleteTouchedRows(shelfState.materialize(), shelfState.pendingEdits());
   if (incomplete.length) {
     showToast(i18n.t('mapEditor.incompleteRange').replace('{n}', String(incomplete.length)), 'error');
     return; // pendingEdits kept so the librarian can fill the range in
   }
+  saving = true;
   try {
     const merged = shelfState.materialize();
     const csvContent = toCSV(merged);
@@ -560,10 +611,15 @@ async function saveCsv() {
       },
       body: JSON.stringify({
         csvContent,
-        username: getCurrentUsername()
+        username: getCurrentUsername(),
+        baseVersion: tableVersion
       })
     });
 
+    if (response.status === 409) {
+      showToast(i18n.t('mapEditor.tableChanged'), 'error');
+      return; // the typed change stays on screen until "Undo my changes"
+    }
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`);
     }
@@ -571,6 +627,8 @@ async function saveCsv() {
     if (!result.success) {
       throw new Error(result.message || 'Save failed');
     }
+
+    tableVersion = result.tableVersion;
 
     // Refresh local state from the new snapshot.
     allRanges = merged;
@@ -584,6 +642,8 @@ async function saveCsv() {
     console.error('[MapEditor] Failed to save CSV:', err);
     showToast(i18n.t('csv.saveError'), 'error');
     // pendingEdits preserved for retry — do nothing else.
+  } finally {
+    saving = false;
   }
 }
 
@@ -593,7 +653,7 @@ export async function initMapEditor() {
   // Re-fit on every entry (showView calls this each time the tab is opened) so
   // the view re-measures if the window changed size while it was hidden — the
   // resize listener bails while the view is not visible (issue #70).
-  if (initialized) { fitMapEditorViewport(); return; }
+  if (initialized) { fitMapEditorViewport(); await refreshTable(); return; }
   initialized = true;
   const container = document.getElementById('map-editor');
   // Scaffold lives in scaffold.js so the #23 grid-sibling invariant is unit-tested
@@ -617,8 +677,10 @@ export async function initMapEditor() {
   fitMapEditorViewport();
 
   try {
-    const rows = await loadMappingCsv();
-    allRanges = rows.map((row, idx) => ({ ...row, id: row.id || `row-${idx}` }));
+    const { rows, version } = await loadMappingCsv({ askServer: savedElsewhere });
+    allRanges = rows;
+    tableVersion = version;
+    tableLoaded = true;
   } catch (err) {
     console.error('[MapEditor] Failed to load mapping CSV:', err);
     allRanges = [];
