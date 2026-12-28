@@ -1,6 +1,6 @@
 // Version Preview Component - Side panel/modal showing read-only preview of CSV version content
 import i18n from '../i18n.js?v=5';
-import { getAuthHeaders } from '../app.js?v=26';
+import { getAuthHeaders } from '../app.js?v=27';
 import { environment } from '../environment.js?v=2';
 
 const API_ENDPOINT = environment.apiEndpoint;

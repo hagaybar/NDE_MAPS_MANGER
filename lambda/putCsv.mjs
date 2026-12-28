@@ -29,6 +29,17 @@ export function removeFullyBlankRows(csvContent) {
   return { csvContent: kept.join('\n'), removed: lines.length - kept.length };
 }
 
+/**
+ * #303: the save was made from a copy of the table that is no longer the
+ * stored one. Writing it would silently undo someone's newer save.
+ */
+function tableChangedResponse() {
+  return createAuthResponse(409, {
+    code: 'TABLE_CHANGED',
+    error: 'The table was changed after this screen loaded it. Nothing was saved. Load the latest table and make the change again.',
+  });
+}
+
 export const handler = async (event) => {
   // #283: refuse readably, before anything, when this copy is not fully set up.
   const notSetUp = notSetUpResponse();
@@ -57,7 +68,9 @@ export const handler = async (event) => {
   try {
     // Parse request body
     const body = JSON.parse(event.body || '{}');
-    const { csvContent: rawCsvContent } = body;
+    // baseVersion: the version of the table this save started from (#303).
+    // Screens that don't send it yet are saved without this check.
+    const { csvContent: rawCsvContent, baseVersion } = body;
 
     if (!rawCsvContent) {
       return {
@@ -88,6 +101,9 @@ export const handler = async (event) => {
         Key: 'data/mapping.csv'
       });
       const currentResponse = await s3.send(getCurrentCommand);
+      if (baseVersion && currentResponse.ETag !== `"${baseVersion}"`) {
+        return tableChangedResponse();
+      }
       currentContent = await currentResponse.Body.transformToString();
 
       // Save current version
@@ -102,6 +118,8 @@ export const handler = async (event) => {
       // timestamp only (the email stays in the S3 key by design for Version History).
       console.log(`Saved version at ${timestamp}`);
     } catch (error) {
+      // #303: can't tell whether the save is outdated, so don't write it.
+      if (baseVersion && currentContent === null) throw error;
       // If file doesn't exist yet, that's okay - skip versioning
       if (error.name !== 'NoSuchKey') {
         console.error('Error saving version:', error);
@@ -183,9 +201,19 @@ export const handler = async (event) => {
       Bucket: bucket(),
       Key: 'data/mapping.csv',
       Body: csvContent,
-      ContentType: 'text/csv; charset=utf-8'
+      ContentType: 'text/csv; charset=utf-8',
+      // #303: storage refuses the write if someone saved since the check above.
+      ...(baseVersion ? { IfMatch: `"${baseVersion}"` } : {})
     });
-    await s3.send(putCommand);
+    let putResult;
+    try {
+      putResult = await s3.send(putCommand);
+    } catch (error) {
+      if (baseVersion && ['PreconditionFailed', 'ConditionalRequestConflict'].includes(error.name)) {
+        return tableChangedResponse();
+      }
+      throw error;
+    }
     console.log('Updated data/mapping.csv');
 
     // Step 3: List versions and prune old ones (keep last MAX_VERSIONS)
@@ -241,6 +269,7 @@ export const handler = async (event) => {
         success: true,
         message: 'CSV updated successfully',
         versionSaved: versionKey,
+        tableVersion: (putResult?.ETag || '').replace(/"/g, '') || undefined,
         removedBlankRows
       })
     };
