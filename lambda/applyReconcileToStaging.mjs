@@ -5,8 +5,8 @@ import { readMeta, recordFile } from './shared/staging-meta.mjs';
 import { parseCsvContent, parseCallNumber, compareCallNumbers } from './range-validation.mjs';
 import { parseSvg } from './shared/svg-shelves.mjs';
 
+import { notSetUpResponse, bucket } from './shared/environment.mjs';
 const s3 = new S3Client({ region: 'us-east-1' });
-const BUCKET = 'tau-cenlib-primo-assets-hagay-3602';
 
 const COLUMNS = [
   'libraryName', 'libraryNameHe', 'collectionName', 'collectionNameHe',
@@ -21,6 +21,9 @@ const CORS_HEADERS = {
 };
 
 export const handler = async (event) => {
+  // #283: refuse readably, before anything, when this copy is not fully set up.
+  const notSetUp = notSetUpResponse();
+  if (notSetUp) return notSetUp;
   if (event.httpMethod === 'OPTIONS') {
     return { statusCode: 200, headers: CORS_HEADERS, body: '' };
   }
@@ -31,7 +34,7 @@ export const handler = async (event) => {
   if (!perm.allowed) return createAuthResponse(403, { error: 'Admin role required' }, CORS_HEADERS);
 
   const user = authResult.user.sub;
-  const meta = await readMeta(BUCKET);
+  const meta = await readMeta(bucket());
   if (!meta.locked) {
     return createAuthResponse(409, { error: 'No staging area is currently active' }, CORS_HEADERS);
   }
@@ -139,18 +142,18 @@ export const handler = async (event) => {
   const newCsv = serializeRowsToCsv(newRows);
 
   await s3.send(new PutObjectCommand({
-    Bucket: BUCKET,
+    Bucket: bucket(),
     Key: 'staging/data/mapping.csv',
     Body: newCsv,
     ContentType: 'text/csv',
   }));
-  await recordFile(BUCKET, 'data/mapping.csv');
+  await recordFile(bucket(), 'data/mapping.csv');
 
   return createAuthResponse(200, { ok: true, affectedRows: affected }, CORS_HEADERS);
 };
 
 async function fetchObject(key) {
-  const resp = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: key }));
+  const resp = await s3.send(new GetObjectCommand({ Bucket: bucket(), Key: key }));
   const chunks = [];
   for await (const chunk of resp.Body) chunks.push(Buffer.from(chunk));
   return Buffer.concat(chunks).toString('utf-8');

@@ -2,8 +2,8 @@ import { validateToken, createAuthResponse } from './auth-middleware.mjs';
 import { checkPermission } from './role-auth.mjs';
 import { readMeta } from './shared/staging-meta.mjs';
 
-const BUCKET = 'tau-cenlib-primo-assets-hagay-3602';
 
+import { notSetUpResponse, bucket } from './shared/environment.mjs';
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, OPTIONS',
@@ -11,6 +11,9 @@ const CORS_HEADERS = {
 };
 
 export const handler = async (event) => {
+  // #283: refuse readably, before anything, when this copy is not fully set up.
+  const notSetUp = notSetUpResponse();
+  if (notSetUp) return notSetUp;
   if (event.httpMethod === 'OPTIONS') {
     return { statusCode: 200, headers: CORS_HEADERS, body: '' };
   }
@@ -23,7 +26,7 @@ export const handler = async (event) => {
     const perm = checkPermission(authResult.user, 'delete');
     if (!perm.allowed) return createAuthResponse(403, { error: 'Admin role required' }, CORS_HEADERS);
 
-    const meta = await readMeta(BUCKET);
+    const meta = await readMeta(bucket());
     return createAuthResponse(200, meta, CORS_HEADERS);
   } catch (error) {
     console.error('getStagingStatus failed:', error);

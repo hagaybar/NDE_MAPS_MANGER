@@ -2,7 +2,7 @@ import { S3Client, GetObjectCommand } from '@aws-sdk/client-s3';
 import { validateToken, createAuthResponse } from './auth-middleware.mjs';
 import { checkPermission } from './role-auth.mjs';
 
-const BUCKET = 'tau-cenlib-primo-assets-hagay-3602';
+import { notSetUpResponse, bucket } from './shared/environment.mjs';
 const PREFIX = 'versions/data/';
 
 const s3Client = new S3Client({ region: 'us-east-1' });
@@ -41,6 +41,9 @@ const isValidVersionId = (versionId) => {
 };
 
 export const handler = async (event) => {
+  // #283: refuse readably, before anything, when this copy is not fully set up.
+  const notSetUp = notSetUpResponse();
+  if (notSetUp) return notSetUp;
   // Handle preflight OPTIONS request
   if (event.httpMethod === 'OPTIONS' || event.requestContext?.http?.method === 'OPTIONS') {
     return {
@@ -97,7 +100,7 @@ export const handler = async (event) => {
 
   try {
     const command = new GetObjectCommand({
-      Bucket: BUCKET,
+      Bucket: bucket(),
       Key: `${PREFIX}${versionId}`,
     });
 

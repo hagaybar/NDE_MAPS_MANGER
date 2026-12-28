@@ -4,10 +4,13 @@
  */
 
 import * as jose from 'jose';
+import { userPoolId } from './shared/environment.mjs';
 
 // Cognito configuration - can be overridden via environment or setConfig
 let cognitoConfig = {
-  userPoolId: process.env.COGNITO_USER_POOL_ID || 'us-east-1_g9q5cPhVg',
+  // Empty means: this copy's pool from the settings file, looked up per request (#283).
+  // (it also applies the live-only COGNITO_USER_POOL_ID rule).
+  userPoolId: '',
   region: process.env.AWS_REGION || 'us-east-1',
   // App-client id used to verify the token's audience. Sourced from the Lambda
   // environment (the same value the public SPA config carries). When unset, the
@@ -20,7 +23,7 @@ let cognitoConfig = {
  * @returns {string} Cognito issuer URL
  */
 const getIssuer = () => {
-  return `https://cognito-idp.${cognitoConfig.region}.amazonaws.com/${cognitoConfig.userPoolId}`;
+  return `https://cognito-idp.${cognitoConfig.region}.amazonaws.com/${cognitoConfig.userPoolId || userPoolId()}`;
 };
 
 /**

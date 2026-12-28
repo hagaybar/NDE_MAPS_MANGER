@@ -9,10 +9,9 @@ import { validateBundle } from './shared/validateBundle.mjs';
 import { readMeta, releaseLock } from './shared/staging-meta.mjs';
 import { parseCsvContent } from './range-validation.mjs';
 
+import { notSetUpResponse, bucket, distributionId } from './shared/environment.mjs';
 const s3 = new S3Client({ region: 'us-east-1' });
 const cloudfront = new CloudFrontClient({ region: 'us-east-1' });
-const BUCKET = 'tau-cenlib-primo-assets-hagay-3602';
-const DISTRIBUTION_ID = 'E5SR0E5GM5GSB';
 const MAX_VERSIONS = 20;
 
 // Map filename extension -> Content-Type for backup writes. Mirrors the
@@ -29,6 +28,9 @@ const CORS_HEADERS = {
 };
 
 export const handler = async (event) => {
+  // #283: refuse readably, before anything, when this copy is not fully set up.
+  const notSetUp = notSetUpResponse();
+  if (notSetUp) return notSetUp;
   if (event.httpMethod === 'OPTIONS') {
     return { statusCode: 200, headers: CORS_HEADERS, body: '' };
   }
@@ -39,7 +41,7 @@ export const handler = async (event) => {
   if (!perm.allowed) return createAuthResponse(403, { error: 'Admin role required' }, CORS_HEADERS);
 
   const user = authResult.user.sub;
-  const meta = await readMeta(BUCKET);
+  const meta = await readMeta(bucket());
   if (!meta.locked) {
     return createAuthResponse(409, { error: 'No staging area is currently active' }, CORS_HEADERS);
   }
@@ -56,7 +58,7 @@ export const handler = async (event) => {
     if (!isFloorSvgKey(file)) continue;
     let resp;
     try {
-      resp = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: `staging/${file}` }));
+      resp = await s3.send(new GetObjectCommand({ Bucket: bucket(), Key: `staging/${file}` }));
     } catch (err) {
       // A listed file whose staged copy is gone is handled as before this
       // check (the steps below fall back to the live copy); not a crash.
@@ -134,12 +136,12 @@ export const handler = async (event) => {
     if (versionInfo) {
       try {
         const currentResp = await s3.send(new GetObjectCommand({
-          Bucket: BUCKET,
+          Bucket: bucket(),
           Key: prodKey,
         }));
         const currentBytes = await streamToBuffer(currentResp.Body);
         await s3.send(new PutObjectCommand({
-          Bucket: BUCKET,
+          Bucket: bucket(),
           Key: versionInfo.key,
           Body: currentBytes,
           ContentType: versionInfo.contentType,
@@ -172,22 +174,22 @@ export const handler = async (event) => {
     try {
       if (isFloorSvgKey(prodKey)) {
         const stagedResp = await s3.send(new GetObjectCommand({
-          Bucket: BUCKET,
+          Bucket: bucket(),
           Key: stagedKey,
         }));
         const stagedSvg = await streamToString(stagedResp.Body);
         const stampedSvg = stampShelfUids(stagedSvg);
         await s3.send(new PutObjectCommand({
-          Bucket: BUCKET,
+          Bucket: bucket(),
           Key: prodKey,
           Body: stampedSvg,
           ContentType: 'image/svg+xml',
         }));
       } else {
         await s3.send(new CopyObjectCommand({
-          Bucket: BUCKET,
+          Bucket: bucket(),
           Key: prodKey,
-          CopySource: `${BUCKET}/${stagedKey}`,
+          CopySource: `${bucket()}/${stagedKey}`,
         }));
       }
       promotedVersions[file] = 'updated';
@@ -218,7 +220,7 @@ export const handler = async (event) => {
   for (const prefix of backedUpPrefixes) {
     try {
       const listResp = await s3.send(new ListObjectsV2Command({
-        Bucket: BUCKET,
+        Bucket: bucket(),
         Prefix: prefix,
       }));
       if (listResp.Contents && listResp.Contents.length > MAX_VERSIONS) {
@@ -228,7 +230,7 @@ export const handler = async (event) => {
         const toDelete = sorted.slice(MAX_VERSIONS);
         if (toDelete.length > 0) {
           await s3.send(new DeleteObjectsCommand({
-            Bucket: BUCKET,
+            Bucket: bucket(),
             Delete: {
               Objects: toDelete.map(obj => ({ Key: obj.Key })),
               Quiet: true,
@@ -246,7 +248,7 @@ export const handler = async (event) => {
   // Invalidate CloudFront
   if (cdnPaths.length > 0) {
     await cloudfront.send(new CreateInvalidationCommand({
-      DistributionId: DISTRIBUTION_ID,
+      DistributionId: distributionId(),
       InvalidationBatch: {
         CallerReference: `promote-${Date.now()}`,
         Paths: { Quantity: cdnPaths.length, Items: cdnPaths },
@@ -256,9 +258,9 @@ export const handler = async (event) => {
 
   // Clear staging objects + release lock
   for (const file of meta.files || []) {
-    await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: `staging/${file}` })).catch(() => {});
+    await s3.send(new DeleteObjectCommand({ Bucket: bucket(), Key: `staging/${file}` })).catch(() => {});
   }
-  await releaseLock(BUCKET);
+  await releaseLock(bucket());
 
   return createAuthResponse(200, {
     ok: true,
@@ -288,14 +290,14 @@ async function rollbackPromotedFiles(actions) {
     try {
       if (restorePlan.kind === 'copy') {
         await s3.send(new CopyObjectCommand({
-          Bucket: BUCKET,
+          Bucket: bucket(),
           Key: prodKey,
-          CopySource: `${BUCKET}/${restorePlan.from}`,
+          CopySource: `${bucket()}/${restorePlan.from}`,
         }));
         console.log(`Rolled back ${prodKey} from ${restorePlan.from}`);
         results.push({ prodKey, restored: true, method: 'restore' });
       } else if (restorePlan.kind === 'delete') {
-        await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: prodKey }));
+        await s3.send(new DeleteObjectCommand({ Bucket: bucket(), Key: prodKey }));
         console.log(`Rolled back ${prodKey} by deleting first-promote object`);
         results.push({ prodKey, restored: true, method: 'delete' });
       } else {
@@ -323,11 +325,11 @@ function isFloorSvgKey(key) {
 
 async function fetchObjectOrFallback(primaryKey, fallbackKey) {
   try {
-    const resp = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: primaryKey }));
+    const resp = await s3.send(new GetObjectCommand({ Bucket: bucket(), Key: primaryKey }));
     return await streamToString(resp.Body);
   } catch (err) {
     if (err.name === 'NoSuchKey' || err.Code === 'NoSuchKey') {
-      const resp = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: fallbackKey }));
+      const resp = await s3.send(new GetObjectCommand({ Bucket: bucket(), Key: fallbackKey }));
       return await streamToString(resp.Body);
     }
     throw err;
