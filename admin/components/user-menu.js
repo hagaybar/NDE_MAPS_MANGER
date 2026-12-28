@@ -196,6 +196,8 @@ export function initUserMenu(containerId) {
 
     if (logoutButton) {
       logoutButton.addEventListener('click', () => {
+        // #305: ask before the sign-in is dropped, or "stay" could no longer save.
+        if (!document.dispatchEvent(new CustomEvent('leaving-screen', { cancelable: true }))) return;
         authService.logout();
       });
     }

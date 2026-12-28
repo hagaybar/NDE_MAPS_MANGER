@@ -32,6 +32,7 @@
     "deleteRow": "Delete Row",
     "search": "Search...",
     "unsavedChanges": "You have unsaved changes",
+    "confirmLeave": "The CSV Editor has changes that are not saved.\n\nOK: leave and lose the changes.\nCancel: stay here.",
     "saveSuccess": "Changes saved successfully",
     "saveError": "Failed to save changes",
     "filteredRows": "Showing {shown} of {total} rows (filtered by your permissions)",
