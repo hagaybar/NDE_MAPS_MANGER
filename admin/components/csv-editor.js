@@ -1,7 +1,7 @@
 // CSV Editor Component - Bilingual CSV Table Editor
 import i18n from '../i18n.js?v=5';
 import { showToast } from './toast.js?v=5';
-import { getAuthHeaders, getCurrentUsername } from '../app.js?v=28';
+import { getAuthHeaders, getCurrentUsername } from '../app.js?v=29';
 import { applyRoleBasedUI, isAdmin } from '../auth-guard.js?v=8';
 import authService from '../auth-service.js?v=7';
 import { filterRowsByRange, getMatchingRowIndices } from '../utils/range-filter.js?v=6';
@@ -34,6 +34,10 @@ const FALLBACKS = {
   'csv.saveBlocked': { en: '{count} problem(s) must be fixed before saving. They are highlighted below.', he: 'יש לתקן {count} בעיות לפני השמירה. הן מסומנות למטה.' },
   'csv.noProblems': { en: 'No problems — ready to save', he: 'אין בעיות — מוכן לשמירה' },
   'csv.problemCount': { en: '{count} problem(s) to fix', he: '{count} בעיות לתיקון' },
+  'csv.confirmLeave': {
+    en: 'The CSV Editor has changes that are not saved.\n\nOK: leave and lose the changes.\nCancel: stay here.',
+    he: 'בעורך ה-CSV יש שינויים שלא נשמרו.\n\nאישור: לעזוב ולאבד את השינויים.\nביטול: להישאר כאן.'
+  },
   'csv.anchorColumn': { en: 'Row', he: 'שורה' },
   'common.error': { en: 'An error occurred', he: 'אירעה שגיאה' },
   'common.loading': { en: 'Loading...', he: 'טוען...' }
@@ -55,11 +59,13 @@ let allCsvData = [];        // Complete unfiltered CSV data (for save merging)
 let originalIndices = [];   // Maps filtered row index to original row index in allCsvData
 let totalRowCount = 0;      // Total number of rows before filtering
 let hasChanges = false;
+let changeCount = 0; // #305: tells a change made during a save from the ones it carried
 let isFiltered = false;     // Whether data is filtered by range restrictions
 let hasNoAccess = false;    // Whether editor has no access (disabled ranges or no filter groups)
 let _hashListenerAttached = false;  // Module-singleton guard for the deep-link hashchange listener
 let _localeListenerAttached = false; // Module-singleton guard for the localeChanged re-render listener (leak class #133)
 let _resizeListenerAttached = false; // #187: Module-singleton guard for the fitCsvEditorViewport resize listener
+let _leaveListenersAttached = false; // #305: Module-singleton guard for the unsaved-changes listeners
 let brokenRefsFilterActive = false;
 let lastBlockingCount = 0;          // #187: blocking-error rows in the current file
 let problemsFilterActive = false;   // #187: "show only problem rows" view filter
@@ -67,6 +73,24 @@ let orphanFilterFloor = null;       // Floor (string) when the #119 orphan deep-
 let svgShelfIdsByFloor = { 0: new Set(), 1: new Set(), 2: new Set() };
 const API_ENDPOINT = environment.apiEndpoint;
 const CLOUDFRONT_URL = environment.publicUrl;
+
+/**
+ * #305: whoever is about to leave this screen (another tab, signing out) sends
+ * `leaving-screen` first; cancelling it means "stay". Leaving drops the changes:
+ * coming back loads the table again.
+ */
+function askBeforeLeaving(e) {
+  if (!hasChanges) return;
+  if (window.confirm(t('csv.confirmLeave'))) hasChanges = false;
+  else e.preventDefault();
+}
+
+/** #305: closing or reloading the page: the browser asks its own question. */
+function askBeforeClosingPage(e) {
+  if (!hasChanges) return;
+  e.preventDefault();
+  e.returnValue = ''; // older browsers
+}
 
 /**
  * Re-render the CSV editor in place on a language toggle. Named handler bound
@@ -98,6 +122,12 @@ export async function initCSVEditor() {
   if (!container) {
     console.error('CSV Editor container not found');
     return;
+  }
+
+  if (!_leaveListenersAttached) {
+    _leaveListenersAttached = true;
+    document.addEventListener('leaving-screen', askBeforeLeaving);
+    window.addEventListener('beforeunload', askBeforeClosingPage);
   }
 
   container.innerHTML = renderEditor();
@@ -843,6 +873,7 @@ function setupEditorEvents() {
  */
 function markChanged() {
   hasChanges = true;
+  changeCount += 1;
   updateSaveButton();
 }
 
@@ -1083,6 +1114,7 @@ async function saveCSV() {
     `;
 
     const csvContent = toCSV(dataToSave);
+    const changesSent = changeCount;
 
     const response = await fetch(`${API_ENDPOINT}/api/csv`, {
       method: 'PUT',
@@ -1108,7 +1140,8 @@ async function saveCSV() {
 
     if (result.success) {
       document.dispatchEvent(new CustomEvent('mapping-saved')); // #303: the Map Editor reloads
-      hasChanges = false;
+      // #305: a change made while this save was on its way is still unsaved.
+      if (changeCount === changesSent) hasChanges = false;
       originalData = JSON.parse(JSON.stringify(csvData));
       // Update allCsvData to reflect saved state
       allCsvData = JSON.parse(JSON.stringify(dataToSave));
