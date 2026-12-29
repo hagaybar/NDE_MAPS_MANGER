@@ -76,7 +76,7 @@ the behaviour, on the practice copy.
 | 4 | agent | **Per issue:** bugs → root cause; enhancements → 2–3 *real* approaches + tradeoffs (do not manufacture strawman alternatives for a narrow bug). **Always** draft AC in plain language. No implementation yet. | |
 | 5 | owner | **Approve AC + pick approach.** Edits AC freely. | ← gate (load-bearing) |
 | 6 | agent | **Implement** against the approved AC; add the red→green test (HR3); run the full suite; open a PR using the template with the AC↔test map filled. | |
-| 7 | agent | **Merge** once `tests` is green, and tell the owner. | |
+| 7 | agent | **Merge** once `tests` is green, and tell the owner. Except a change to `CLAUDE.md`, `AGENTS.md`, `WORKFLOW.md`, `.claude/` or `.github/`: a review and the owner's word first. | |
 | 8 | owner | **Accept:** open the practice copy, confirm it matches the AC, then approve the live deploy. | ← gate |
 
 ---
