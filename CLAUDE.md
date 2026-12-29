@@ -11,7 +11,9 @@ text and reasons there; agents never edit it, `workflow.schema.json` or the PR t
 - **HR6** One revertable unit per issue: one PR per issue by default; never squash; no "while I was here" edits.
 - **HR7** Never claim tests pass without executing them in this run.
 
-The owner is the oracle: a green suite is a signal, never the reason to merge.
+A PR merges once `tests` is green: the agent merges it (merge commit) and tells the owner (owner, 2026-12-29). The owner is the oracle
+before a **live deploy**: first the practice copy, then the owner's Approve. A change to `CLAUDE.md`, `AGENTS.md`, `WORKFLOW.md`, `.claude/` or
+`.github/` still needs a review and the owner. Merge with `gh pr merge <n> -R hagaybar/NDE_MAPS_MANGER --merge --match-head-commit <full sha>`.
 
 ## What it is
 The data behind the "where is this book?" shelf map in Primo NDE (TAU Sourasky Central Library):
@@ -79,7 +81,7 @@ Written only:
   issue waits on it; one lane, not `*`; nothing under `data/` or `maps/` changes; the card runs no
   `tau-deploy` (deploying is a separate, owner-started step). When in doubt, leave it off. Never add
   `auto-build: approved`: only the owner sets it, and it stands for WORKFLOW.md step 5 (the owner
-  approves the issue's "Done when" as the AC). Merging stays with the owner (step 7).
+  approves the issue's "Done when" as the AC). The PR merges once `tests` is green (step 7).
 
 ## Where to look
 - Load the `primo-maps-dev` skill (`.claude/skills/primo-maps-dev/`) before touching caching,
