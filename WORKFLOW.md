@@ -30,8 +30,9 @@ at least one oracle is **never authored by the implementing agent**:
 3. *(Later, optional — see Phase 2)* frozen tests + CI + mutation/property checks.
 
 We are currently in **MANUAL mode**: the **owner is the oracle**. A green test
-suite is a *welcome signal*, never the *reason to merge*. The reason to merge is:
-the owner read the AC, and the owner exercised the behaviour.
+suite is enough to **merge** (owner, 2026-12-29: a merge deploys nothing and is easy to undo), never
+enough to **deploy to live**. The reason to deploy is: the owner read the AC, and the owner exercised
+the behaviour, on the practice copy.
 
 ---
 
@@ -75,7 +76,8 @@ the owner read the AC, and the owner exercised the behaviour.
 | 4 | agent | **Per issue:** bugs → root cause; enhancements → 2–3 *real* approaches + tradeoffs (do not manufacture strawman alternatives for a narrow bug). **Always** draft AC in plain language. No implementation yet. | |
 | 5 | owner | **Approve AC + pick approach.** Edits AC freely. | ← gate (load-bearing) |
 | 6 | agent | **Implement** against the approved AC; add the red→green test (HR3); run the full suite; open a PR using the template with the AC↔test map filled. | |
-| 7 | owner | **Accept:** open the running app, confirm it matches the AC, then merge. | ← gate |
+| 7 | agent | **Merge** once `tests` is green, and tell the owner. Except a change to `CLAUDE.md`, `AGENTS.md`, `WORKFLOW.md`, `.claude/` or `.github/`: a review and the owner's word first. | |
+| 8 | owner | **Accept:** open the practice copy, confirm it matches the AC, then approve the live deploy. | ← gate |
 
 ---
 

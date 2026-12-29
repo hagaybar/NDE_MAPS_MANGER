@@ -23,7 +23,7 @@ Closes #
 <!-- paste test run summary here -->
 ```
 
-## Owner app-check (user-facing issues only)
+## Owner app-check (user-facing issues only; before the live deploy, not before the merge)
 - Running app exercised by owner: pending / done
 - Matches AC: pending / yes / no
 
