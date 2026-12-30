@@ -22,6 +22,7 @@ export function buildMapEditorScaffold() {
         <div id="map-canvas" class="relative bg-gray-50 border border-gray-200 rounded"></div>
         <div id="map-side-panel"></div>
       </div>
+      <div id="map-save-status" class="sr-only" role="status" aria-live="polite"></div>
     </div>
   `;
 }

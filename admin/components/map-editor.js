@@ -1,10 +1,10 @@
 import i18n from '../i18n.js?v=5';
 import { applyRoleBasedUI, getPermittedRowIds } from '../auth-guard.js?v=8';
 import { showToast } from './toast.js?v=5';
-import { getAuthHeaders, getCurrentUsername } from '../app.js?v=29';
+import { getAuthHeaders, getCurrentUsername } from '../app.js?v=30';
 import { loadFloorSvg, indexShelvesById, buildRangeCountByShelf, buildKnownSvgCodes } from './map-editor/svg-loader.js?v=11';
 import { fetchTable } from './map-editor/csv-loader.js?v=2';
-import { buildMapEditorScaffold } from './map-editor/scaffold.js?v=1';
+import { buildMapEditorScaffold } from './map-editor/scaffold.js?v=2';
 import { collectionsForFloor } from './map-editor/collections.js?v=1';
 import { installPromoteRefreshListener, getFloorCacheBust } from './map-editor/promote-refresh.js?v=15';
 import { indexShelfLocations } from './map-editor/location-model.js';
@@ -12,7 +12,7 @@ import { attachInteraction, applySelection } from './map-editor/svg-interaction.
 import { createShelfState } from './map-editor/shelf-state.js?v=3';
 import { incompleteTouchedRows } from './map-editor/save-gate.js?v=1';
 import { computeFloorConflicts } from './map-editor/range-validation.js?v=1';
-import { mountSidePanel, renderPanel, hidePanel } from './map-editor/side-panel.js?v=1';
+import { mountSidePanel, renderPanel, hidePanel, setPanelSaving } from './map-editor/side-panel.js?v=2';
 import { startReassign, cancelReassign, isReassignActive } from './map-editor/reassign-mode.js?v=1';
 import { handleEscape } from './map-editor/esc-handler.js?v=1';
 import { deriveOrphansForFloor } from './map-editor/orphan-deriver.js?v=1';
@@ -474,6 +474,7 @@ function renderDrawer() {
 // single ESC owner during reassign is reassign-mode.js (the global esc-handler
 // bails while isReassignActive). (#97 Task 5.6, spec §5.4)
 function beginReassign(id, intent) {
+  if (saving) return; // #302: nothing changes while a save is on its way
   const range = shelfState.materialize().find(r => r.id === id);
   if (!range) return;
   const allShelvesList = Array.from(
@@ -599,6 +600,7 @@ async function saveCsv() {
     return; // pendingEdits kept so the librarian can fill the range in
   }
   saving = true;
+  setPanelSaving(true);
   try {
     const merged = shelfState.materialize();
     const csvContent = toCSV(merged);
@@ -644,6 +646,11 @@ async function saveCsv() {
     // pendingEdits preserved for retry — do nothing else.
   } finally {
     saving = false;
+    setPanelSaving(false);
+    renderDrawer(); // unlocks the panel, whether the save worked or not
+    // The locked button lost the keyboard focus; after a failed save, give it back.
+    const saveButton = document.getElementById('panel-save');
+    if (saveButton && !saveButton.disabled && document.activeElement === document.body) saveButton.focus();
   }
 }
 
@@ -692,6 +699,7 @@ export async function initMapEditor() {
   // prompt for confirmation first. Reassign mode handles its own Esc, so we
   // bail early there. Extracted to esc-handler.js for testability.
   document.addEventListener('keydown', (event) => {
+    if (saving) return; // #302: Esc would drop changes that are being saved
     handleEscape({
       event,
       shelfState,
