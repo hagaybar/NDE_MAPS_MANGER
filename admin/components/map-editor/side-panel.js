@@ -13,6 +13,7 @@ import { buildShelfCard } from './shelf-card.js?v=1';
  */
 
 let host = null;
+let saving = false;
 
 export function mountSidePanel(elementId) {
   host = document.getElementById(elementId);
@@ -34,7 +35,33 @@ export function renderPanel(props = {}) {
   else if (mode === 'triage') renderTriage(props);
   else renderIdle(props);
 
+  if (saving) showSaving();
   restoreFocus(focusInfo);
+}
+
+/**
+ * While a save is on its way (#302), every render of the panel shows the
+ * "Saving…" sign and is locked. The announcement lives outside the panel, which
+ * is rebuilt on each render. The caller re-renders the panel when a save ends.
+ */
+export function setPanelSaving(isSaving) {
+  saving = isSaving;
+  if (saving) showSaving();
+  const status = document.getElementById('map-save-status');
+  if (status) status.textContent = saving ? i18n.t('editDialog.saving') : '';
+}
+
+function showSaving() {
+  if (!host) return;
+  host.querySelectorAll('button, input, select').forEach(el => { el.disabled = true; });
+  const sign = `<span class="map-panel__spinner" aria-hidden="true"></span>${escape(i18n.t('editDialog.saving'))}`;
+  const saveButton = host.querySelector('#panel-save');
+  if (saveButton) {
+    saveButton.innerHTML = sign;
+    saveButton.setAttribute('aria-busy', 'true');
+  } else if (host.firstElementChild) {
+    host.firstElementChild.insertAdjacentHTML('afterbegin', `<p class="map-panel__saving">${sign}</p>`);
+  }
 }
 
 // --- idle: calm, shelf-centric hint + a nudge ONLY when something needs attention (§6.1) ---

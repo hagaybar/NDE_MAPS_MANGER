@@ -2817,6 +2817,17 @@ textarea:focus-visible,
 .map-panel__btn:disabled { opacity: .5; cursor: default; }
 .map-panel__btn--primary { background: var(--me-accent); border-color: var(--me-accent); color: var(--me-on-accent); }
 .map-panel__btn--primary:hover:not(:disabled) { background: var(--me-accent-strong); }
+/* "Saving…" sign (#302) */
+.map-panel__btn[aria-busy="true"] { opacity: 1; cursor: progress; white-space: nowrap; }
+.map-panel__add:disabled { opacity: .5; cursor: default; }
+.map-panel__saving { margin: 0 0 8px; font-size: 13px; color: var(--me-ink); }
+.map-panel__spinner {
+  display: inline-block; width: 12px; height: 12px; margin-inline-end: 6px; vertical-align: -1px;
+  border: 2px solid currentColor; border-inline-end-color: transparent; border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .map-panel__spinner { animation: btn-spin 0.75s linear infinite; }
+}
 .map-panel__pending-chip {
   background: var(--me-accent-weak); color: var(--me-accent-strong); font-weight: 700; font-size: 12px;
   border-radius: 999px; min-width: 20px; height: 20px; padding: 0 6px;
