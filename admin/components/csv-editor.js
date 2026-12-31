@@ -1,7 +1,7 @@
 // CSV Editor Component - Bilingual CSV Table Editor
 import i18n from '../i18n.js?v=5';
 import { showToast } from './toast.js?v=5';
-import { getAuthHeaders, getCurrentUsername } from '../app.js?v=30';
+import { getAuthHeaders, getCurrentUsername } from '../app.js?v=31';
 import { applyRoleBasedUI, isAdmin } from '../auth-guard.js?v=8';
 import authService from '../auth-service.js?v=7';
 import { filterRowsByRange, getMatchingRowIndices } from '../utils/range-filter.js?v=6';
@@ -29,6 +29,10 @@ const FALLBACKS = {
   'csv.deleteRow':           { en: 'Delete row',                                he: 'מחק שורה' },
   'csv.deleteRowConfirm':    { en: 'Delete row {idx} (svgCode "{code}")? This cannot be undone here — recover via S3 version history if needed.',
                                he: 'מחק שורה {idx} (svgCode "{code}")? לא ניתן לבטל; שחזור דרך היסטוריית גרסאות S3.' },
+  'csv.deleteRowAsk': {
+    en: 'Delete this row?\n\nShelf: {shelf}\nFloor: {floor}\nRange: {range}\n\nOK: delete it. The maps change only after you save.\nCancel: keep it.',
+    he: 'למחוק את השורה הזו?\n\nמדף: {shelf}\nקומה: {floor}\nטווח: {range}\n\nאישור: למחוק. המפות ישתנו רק אחרי שמירה.\nביטול: להשאיר.'
+  },
   'csv.duplicateRow':        { en: 'Duplicate row',                             he: 'שכפל שורה' },
   'csv.rowActions':          { en: 'Actions',                                   he: 'פעולות' },
   'csv.saveBlocked': { en: '{count} problem(s) must be fixed before saving. They are highlighted below.', he: 'יש לתקן {count} בעיות לפני השמירה. הן מסומנות למטה.' },
@@ -848,7 +852,7 @@ function setupEditorEvents() {
     const deleteBtn = e.target.closest('.btn-delete-row');
     if (deleteBtn) {
       const rowIndex = parseInt(deleteBtn.dataset.row, 10);
-      deleteRow(rowIndex);
+      if (confirmDeleteRow(csvData[rowIndex])) deleteRow(rowIndex);
     }
   });
 
@@ -971,6 +975,22 @@ function addRow() {
   // Scroll to the new row
   const tableContainer = document.getElementById('table-container');
   tableContainer.scrollTop = tableContainer.scrollHeight;
+}
+
+/**
+ * #314: ask before a row is deleted, naming the row. A row with nothing in it
+ * goes without a question.
+ */
+function confirmDeleteRow(row) {
+  if (!row || Object.values(row).every((value) => !String(value ?? '').trim())) return true;
+  const label = (i18n.getLocale() === 'he' && row.shelfLabelHe) || row.shelfLabel || row.svgCode;
+  // Isolated, so the browser's plain-text question keeps each value's own reading order in Hebrew.
+  const details = {
+    '{shelf}': `\u2068${label || '-'}\u2069`,
+    '{floor}': row.floor || '-',
+    '{range}': `\u2066${row.rangeStart || '-'} – ${row.rangeEnd || '-'}\u2069`,
+  };
+  return window.confirm(t('csv.deleteRowAsk').replace(/\{(shelf|floor|range)\}/g, (slot) => details[slot]));
 }
 
 /**

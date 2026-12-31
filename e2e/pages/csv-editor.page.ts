@@ -158,11 +158,12 @@ export class CsvEditorPage extends BasePage {
   }
 
   /**
-   * Delete a row by index
+   * Delete a row by index, answering OK to the question (#314)
    */
   async deleteRow(rowIndex: number): Promise<void> {
     const row = this.tableRows.nth(rowIndex);
     const deleteButton = row.locator('.btn-delete-row');
+    this.page.once('dialog', (dialog) => dialog.accept());
     await deleteButton.click();
   }
 
