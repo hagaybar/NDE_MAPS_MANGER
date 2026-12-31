@@ -30,6 +30,7 @@
     "cancel": "Cancel",
     "addRow": "Add Row",
     "deleteRow": "Delete Row",
+    "deleteRowAsk": "Delete this row?\n\nShelf: {shelf}\nFloor: {floor}\nRange: {range}\n\nOK: delete it. The maps change only after you save.\nCancel: keep it.",
     "search": "Search...",
     "unsavedChanges": "You have unsaved changes",
     "confirmLeave": "The CSV Editor has changes that are not saved.\n\nOK: leave and lose the changes.\nCancel: stay here.",
